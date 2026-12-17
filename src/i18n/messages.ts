@@ -325,6 +325,14 @@ const id = {
         tag: 'Kembali ke rata-rata',
         desc: 'Beli saat harga turun di bawah pita bawah Bollinger, keluar saat kembali ke tengah. Cocok untuk pasar menyamping.',
       },
+      'Connors RSI(2) (Connors & Alvarez 2009)': {
+        tag: 'Beli saat koreksi pendek',
+        desc: 'Saat harga di atas rata-rata 200 hari, beli ketika RSI 2 hari di bawah 10 (turun tajam sebentar). Keluar saat harga kembali di atas rata-rata 5 hari. Hanya beli. Angka asli dari buku, bukti aslinya dari saham AS.',
+      },
+      'Volatility Regime ATR 14/100 (Moreira & Muir 2017 idea)': {
+        tag: 'Ikut saat pasar tenang',
+        desc: 'Pegang posisi beli hanya saat volatilitas jangka pendek (ATR 14) lebih rendah dari biasanya (ATR 100); keluar saat pasar bergejolak. Penyederhanaan dari ide portofolio berbasis volatilitas.',
+      },
     } as Record<string, { tag: string; desc: string }>,
     summaryTitle: 'Ringkasan',
     summary: (from: string, to: string, capital: string, final: string) =>
@@ -840,6 +848,14 @@ const en: Messages = {
       'Bollinger Reversion': {
         tag: 'Back to the mean',
         desc: 'Buys when price drops below the lower Bollinger band, exits when it returns to the middle. Suits sideways markets.',
+      },
+      'Connors RSI(2) (Connors & Alvarez 2009)': {
+        tag: 'Buy short dips',
+        desc: 'While price is above its 200-day average, buys when the 2-day RSI drops below 10 (a sharp short dip). Exits when price closes back above the 5-day average. Long only. Published numbers; the original evidence is from US stocks.',
+      },
+      'Volatility Regime ATR 14/100 (Moreira & Muir 2017 idea)': {
+        tag: 'In when markets are calm',
+        desc: 'Holds a long only while short-term volatility (ATR 14) is below its usual level (ATR 100); exits when the market turns volatile. A simplification of the volatility-managed portfolio idea.',
       },
     },
     summaryTitle: 'Summary',

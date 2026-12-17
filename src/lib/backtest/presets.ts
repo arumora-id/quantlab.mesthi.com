@@ -297,4 +297,36 @@ export const PRESETS: Setup[] = [
     entryShort: all({ left: close, op: 'crossesAbove', right: ind('bb', 'upper') }),
     exitShort: all({ left: close, op: '<', right: ind('bb', 'middle') }),
   },
+  {
+    // Connors & Alvarez (2009), "Short Term Trading Strategies That Work": RSI(2) pullback in a
+    // long-term uptrend. Exact published numbers, not optimised. Evidence is from US equities.
+    name: 'Connors RSI(2) (Connors & Alvarez 2009)',
+    research: true,
+    preferredInterval: '1d',
+    indicators: [
+      { id: 'rsi2', defId: 'rsi', params: { length: 2, source: 0 } },
+      { id: 'sma200', defId: 'sma', params: { length: 200, source: 0 } },
+      { id: 'sma5', defId: 'sma', params: { length: 5, source: 0 } },
+    ],
+    entryLong: all({ left: ind('rsi2'), op: '<', right: num(10) }, { left: close, op: '>', right: ind('sma200') }),
+    exitLong: all({ left: close, op: '>', right: ind('sma5') }),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  {
+    // Rule-based proxy for Moreira & Muir (2017), "Volatility-Managed Portfolios": hold only while
+    // short-term volatility (ATR 14) is below its longer baseline (ATR 100). The paper scales exposure
+    // continuously by inverse variance; this on/off switch is QuantLab's simplification.
+    name: 'Volatility Regime ATR 14/100 (Moreira & Muir 2017 idea)',
+    research: true,
+    preferredInterval: '1d',
+    indicators: [
+      { id: 'atr14', defId: 'atr', params: { length: 14 } },
+      { id: 'atr100', defId: 'atr', params: { length: 100 } },
+    ],
+    entryLong: all({ left: ind('atr14'), op: '<', right: ind('atr100') }),
+    exitLong: all({ left: ind('atr14'), op: '>', right: ind('atr100') }),
+    entryShort: none(),
+    exitShort: none(),
+  },
 ]
