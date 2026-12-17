@@ -50,3 +50,39 @@ describe('Binance client', () => {
     await expect(api.usdtPerpetuals()).resolves.toEqual(['BTCUSDT'])
   })
 })
+
+describe('funding and volume', () => {
+  it('pages funding forward with startTime and limit=1000', async () => {
+    const urls: string[] = []
+    const page = (from: number, n: number) =>
+      Array.from({ length: n }, (_, i) => ({ fundingTime: from + i * 28_800_000, fundingRate: '0.0001', markPrice: '100' }))
+    const { api } = client((url) => {
+      urls.push(url)
+      const start = Number(new URL(url, 'http://x').searchParams.get('startTime'))
+      return json(urls.length === 1 ? page(start, 1000) : page(start, 3))
+    })
+    const ev = await api.fundingRates('btcusdt', 0, 2_000_000_000)
+    expect(ev).toHaveLength(1003)
+    expect(ev[0]).toEqual({ time: 0, rate: 0.0001, markPrice: 100 })
+    expect(urls[0]).toContain('/fundingRate?symbol=BTCUSDT&startTime=0')
+    expect(urls[0]).toContain('limit=1000')
+    expect(new URL(urls[1], 'http://x').searchParams.get('startTime')).toBe(String(999 * 28_800_000 + 1))
+  })
+
+  it('ranks tradable perpetuals by 24h quote volume', async () => {
+    const infoMany = {
+      symbols: ['AUSDT', 'BUSDT', 'CUSDT'].map((symbol) => ({ symbol, quoteAsset: 'USDT', contractType: 'PERPETUAL', status: 'TRADING' })),
+    }
+    const { api } = client((url) =>
+      url.includes('exchangeInfo')
+        ? json(infoMany)
+        : json([
+            { symbol: 'AUSDT', quoteVolume: '5' },
+            { symbol: 'BUSDT', quoteVolume: '50' },
+            { symbol: 'XUSDC', quoteVolume: '500' },
+            { symbol: 'CUSDT', quoteVolume: '10' },
+          ]),
+    )
+    await expect(api.topByVolume(2)).resolves.toEqual(['BUSDT', 'CUSDT'])
+  })
+})

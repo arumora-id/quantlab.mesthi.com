@@ -1,3 +1,4 @@
+import type { FundingEvent } from './funding'
 import type { Candle } from './types'
 
 /**
@@ -8,6 +9,7 @@ import type { Candle } from './types'
  */
 export const DEFAULT_BASES = ['/api/binance/fapi/v1', 'https://fapi.binance.com/fapi/v1']
 const MAX_LIMIT = 1500
+const FUNDING_LIMIT = 1000
 
 export const INTERVALS = ['1d', '12h', '8h', '4h', '1h', '30m', '15m', '5m', '1m'] as const
 export type Interval = (typeof INTERVALS)[number]
@@ -36,9 +38,12 @@ export class BinanceApiError extends Error {
 const ROUTE_UNAVAILABLE = new Set([403, 418, 451, 502, 503, 504])
 
 export function createBinanceClient(fetchFn: typeof fetch = (...a) => fetch(...a), bases = DEFAULT_BASES) {
-  let preferred: string | null = null
+  /** Base that last worked, per endpoint (the proxy may serve klines but not every endpoint). */
+  const preferredFor = new Map<string, string>()
 
   async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+    const endpoint = path.split('?')[0]
+    const preferred = preferredFor.get(endpoint) ?? preferredFor.get('/klines') ?? null
     const order = preferred ? [preferred, ...bases.filter((b) => b !== preferred)] : bases
     let apiError: BinanceApiError | null = null
     for (const base of order) {
@@ -56,7 +61,7 @@ export function createBinanceClient(fetchFn: typeof fetch = (...a) => fetch(...a
         if (ROUTE_UNAVAILABLE.has(res.status)) continue
         throw apiError
       }
-      preferred = base
+      preferredFor.set(endpoint, base)
       return body as T
     }
     throw apiError ?? new BinanceUnreachableError()
@@ -100,7 +105,57 @@ export function createBinanceClient(fetchFn: typeof fetch = (...a) => fetch(...a
       .sort()
   }
 
-  return { klines, usdtPerpetuals }
+  /**
+   * Funding settlements between two times (UNIX seconds), oldest first, paging forward with
+   * `startTime` and 1000 rows per request (Binance's maximum).
+   */
+  async function fundingRates(
+    symbol: string,
+    fromSec: number,
+    toSec: number,
+    signal?: AbortSignal,
+  ): Promise<FundingEvent[]> {
+    const out: FundingEvent[] = []
+    let start = Math.floor(fromSec * 1000)
+    const end = Math.floor(toSec * 1000)
+    for (let page = 0; page < 100 && start <= end; page++) {
+      const q = new URLSearchParams({
+        symbol: symbol.toUpperCase(),
+        startTime: String(start),
+        endTime: String(end),
+        limit: String(FUNDING_LIMIT),
+      })
+      const rows = await get<{ fundingTime: number; fundingRate: string; markPrice?: string }[]>(`/fundingRate?${q}`, signal)
+      if (!rows.length) break
+      for (const r of rows) {
+        const mark = r.markPrice !== undefined && r.markPrice !== '' ? Number(r.markPrice) : NaN
+        out.push({
+          time: Math.floor(r.fundingTime / 1000),
+          rate: Number(r.fundingRate),
+          ...(mark > 0 ? { markPrice: mark } : {}),
+        })
+      }
+      start = rows[rows.length - 1].fundingTime + 1
+      if (rows.length < FUNDING_LIMIT) break
+    }
+    return out
+  }
+
+  /** USDT perpetuals ranked by 24h quote volume (highest first). */
+  async function topByVolume(n: number, signal?: AbortSignal): Promise<string[]> {
+    const [tradable, tickers] = await Promise.all([
+      usdtPerpetuals(signal),
+      get<{ symbol: string; quoteVolume: string }[]>('/ticker/24hr', signal),
+    ])
+    const ok = new Set(tradable)
+    return tickers
+      .filter((t) => ok.has(t.symbol))
+      .sort((a, b) => Number(b.quoteVolume) - Number(a.quoteVolume))
+      .slice(0, n)
+      .map((t) => t.symbol)
+  }
+
+  return { klines, usdtPerpetuals, fundingRates, topByVolume }
 }
 
 function toCandle(k: RawKline): Candle {
@@ -118,3 +173,5 @@ function toCandle(k: RawKline): Candle {
 const client = createBinanceClient()
 export const fetchFuturesKlines = client.klines
 export const fetchUsdtPerpetuals = client.usdtPerpetuals
+export const fetchFundingRates = client.fundingRates
+export const fetchTopByVolume = client.topByVolume

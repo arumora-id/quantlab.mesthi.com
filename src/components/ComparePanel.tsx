@@ -3,6 +3,8 @@ import type { CompareRequest, CompareRow } from '../lib/backtest/compute'
 import { StatusBar } from './StatusBar'
 import { useWorkerTask } from './useWorkerTask'
 import type { Setup } from '../lib/backtest/rules'
+import type { Interval } from '../lib/backtest/binanceFutures'
+import type { FundingEvent } from '../lib/backtest/funding'
 import type { HtfData } from '../lib/backtest/timeframe'
 import type { BacktestConfig, Candle } from '../lib/backtest/types'
 import { fixed, pct, plainPct, tone } from '../lib/format'
@@ -12,7 +14,9 @@ type Row = CompareRow
 
 type SortKey = 'total' | 'oos' | 'sharpe' | 'dd' | 'pf' | 'win'
 
-const SORTS: Record<SortKey, (r: Row) => number> = {
+type Ran = Row & { full: NonNullable<Row['full']> }
+
+const SORTS: Record<SortKey, (r: Ran) => number> = {
   total: (r) => r.full.totalReturn,
   oos: (r) => r.oos?.totalReturn ?? -Infinity,
   sharpe: (r) => r.full.sharpe,
@@ -21,6 +25,11 @@ const SORTS: Record<SortKey, (r: Row) => number> = {
   win: (r) => r.full.winRate,
 }
 
+const MIN_TRADES = 30
+
+/** Good in-sample, a loss or negative Sharpe out-of-sample. */
+const oosCollapsed = (r: Ran) => !!r.is && !!r.oos && r.is.sharpe > 0.3 && (r.oos.sharpe <= 0 || r.oos.totalReturn <= 0)
+
 interface Props {
   candles: Candle[]
   htf: HtfData
@@ -28,10 +37,14 @@ interface Props {
   oosStart: number | null
   presets: Setup[]
   saved: Setup[]
+  funding: FundingEvent[]
+  interval: Interval | null
   onLoad: (s: Setup) => void
+  /** Open a setup on the timeframe it needs (reloads the data). */
+  onLoadAt: (s: Setup, interval: Interval) => void
 }
 
-export function ComparePanel({ candles, htf, config, oosStart, presets, saved, onLoad }: Props) {
+export function ComparePanel({ candles, htf, config, oosStart, presets, saved, funding, interval, onLoad, onLoadAt }: Props) {
   const { t } = useI18n()
   const [sort, setSort] = useState<SortKey>('oos')
 
@@ -41,18 +54,22 @@ export function ComparePanel({ candles, htf, config, oosStart, presets, saved, o
       htf,
       config,
       oosStart,
+      funding,
+      interval,
       setups: [
         ...presets.map((s) => ({ setup: s, source: 'preset' as const })),
         ...saved.map((s) => ({ setup: s, source: 'saved' as const })),
       ],
     }),
-    [candles, htf, config, oosStart, presets, saved],
+    [candles, htf, config, oosStart, presets, saved, funding, interval],
   )
   const task = useWorkerTask<CompareRequest, CompareRow[]>('compare', payload)
   const rows = task.result ?? []
   const total = payload.setups.length
 
-  const sorted = [...rows].sort((a, b) => SORTS[sort](b) - SORTS[sort](a))
+  const ran = rows.filter((r): r is Ran => r.full !== null)
+  // not-applicable setups go last: their numbers would be meaningless
+  const sorted: Row[] = [...ran.sort((a, b) => SORTS[sort](b) - SORTS[sort](a)), ...rows.filter((r) => r.full === null)]
   const head = (key: SortKey, label: string) => (
     <th scope="col" aria-sort={sort === key ? 'descending' : 'none'}>
       <button type="button" aria-pressed={sort === key} onClick={() => setSort(key)}>
@@ -68,7 +85,7 @@ export function ComparePanel({ candles, htf, config, oosStart, presets, saved, o
         <h2 id="cmp-title">{t.compare.title}</h2>
       </div>
       <p className="alert info" style={{ margin: 0 }}>
-        {t.compare.warning}
+        {t.compare.warning} {t.compare.noise}
       </p>
       {task.busy && (
         <StatusBar
@@ -95,8 +112,12 @@ export function ComparePanel({ candles, htf, config, oosStart, presets, saved, o
             </tr>
           </thead>
           <tbody>
-            {sorted.map((r) => (
-              <tr key={`${r.source}:${r.setup.name}`}>
+            {sorted.map((r) => {
+              const f = r.full
+              const fewTrades = !!f && f.trades < MIN_TRADES
+              const collapsed = !!f && oosCollapsed(r as Ran)
+              return (
+              <tr key={`${r.source}:${r.setup.name}`} className={f ? (fewTrades ? 'row-weak' : '') : 'row-na'}>
                 <td>
                   {r.setup.name} <span className="badge">{t.compare[r.source]}</span>
                   {r.setup.research && (
@@ -104,21 +125,51 @@ export function ComparePanel({ candles, htf, config, oosStart, presets, saved, o
                       {t.simple.research}
                     </span>
                   )}
+                  {r.needs && (
+                    <span className="badge warn" title={t.compare.naHint(r.needs)}>
+                      {t.compare.na} · {r.needs}
+                    </span>
+                  )}
+                  {fewTrades && (
+                    <span className="badge warn" title={t.compare.fewTradesHint}>
+                      {t.compare.fewTrades}
+                    </span>
+                  )}
+                  {collapsed && (
+                    <span className="badge danger" title={t.compare.oosCollapseHint}>
+                      {t.compare.oosCollapse}
+                    </span>
+                  )}
                 </td>
-                <td className={`num ${tone(r.full.totalReturn)}`}>{pct(r.full.totalReturn)}</td>
-                {oosStart !== null && <td className={`num ${tone(r.oos!.totalReturn)}`}>{pct(r.oos!.totalReturn)}</td>}
-                <td className="num">{fixed(r.full.sharpe)}</td>
-                <td className="num down">{plainPct(r.full.maxDrawdown)}</td>
-                <td className="num">{fixed(r.full.profitFactor)}</td>
-                <td className="num">{plainPct(r.full.winRate)}</td>
-                <td className="num">{r.full.trades}</td>
+                {f ? (
+                  <>
+                    <td className={`num ${tone(f.totalReturn)}`}>{pct(f.totalReturn)}</td>
+                    {oosStart !== null && <td className={`num ${tone(r.oos?.totalReturn ?? 0)}`}>{r.oos ? pct(r.oos.totalReturn) : '—'}</td>}
+                    <td className="num">{fixed(f.sharpe)}</td>
+                    <td className="num down">{plainPct(f.maxDrawdown)}</td>
+                    <td className="num">{fixed(f.profitFactor)}</td>
+                    <td className="num">{plainPct(f.winRate)}</td>
+                    <td className="num">{f.trades}</td>
+                  </>
+                ) : (
+                  <td className="muted" colSpan={oosStart !== null ? 7 : 6}>
+                    {t.compare.naShort(r.needs ?? '')}
+                  </td>
+                )}
                 <td>
-                  <button type="button" className="btn btn-sm" onClick={() => onLoad(r.setup)}>
-                    {t.compare.open}
-                  </button>
+                  {r.needs ? (
+                    <button type="button" className="btn btn-sm" onClick={() => onLoadAt(r.setup, r.needs!)}>
+                      {t.compare.openAt(r.needs)}
+                    </button>
+                  ) : (
+                    <button type="button" className="btn btn-sm" onClick={() => onLoad(r.setup)}>
+                      {t.compare.open}
+                    </button>
+                  )}
                 </td>
               </tr>
-            ))}
+              )
+            })}
           </tbody>
         </table>
       </div>

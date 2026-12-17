@@ -1,5 +1,6 @@
 import { ema } from './indicators'
 import { pivotConfirmed } from './pivots'
+import type { FundingEvent } from './funding'
 import { runPlannedTrades, type CostConfig, type PlannedTrade } from './plannedTrades'
 import { htfContext, TIMEFRAMES, type HtfContext, type HtfData } from './timeframe'
 import type { BacktestResult, Candle } from './types'
@@ -131,6 +132,7 @@ export function runFibSniperBacktest(
   cost: CostConfig,
   startIndex = 0,
   htf?: HtfData,
+  funding?: FundingEvent[],
 ): BacktestResult {
-  return runPlannedTrades(all, fibSniperPlans(all, p, htfContext(all, htf)), p, cost, startIndex)
+  return runPlannedTrades(all, fibSniperPlans(all, p, htfContext(all, htf)), p, cost, startIndex, undefined, funding)
 }

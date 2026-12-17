@@ -46,6 +46,8 @@ export interface BacktestConfig {
   stopLossPct: number
   /** 0 disables. Percent from entry price. */
   takeProfitPct: number
+  /** Apply Binance funding settlements while a position is open (needs funding data; default on). */
+  includeFunding?: boolean
 }
 
 export type ExitReason = 'signal' | 'stop' | 'target' | 'liquidation' | 'session' | 'end'
@@ -62,6 +64,8 @@ export interface Trade {
   returnPct: number
   bars: number
   exitReason: ExitReason
+  /** Net funding cash flow of the trade (negative = paid), in account currency. Already inside `pnl`. */
+  funding?: number
 }
 
 export interface EquityPoint {
@@ -82,6 +86,10 @@ export interface Metrics {
   avgTradeReturn: number
   exposure: number
   finalEquity: number
+  /** Funding settled over all trades, in account currency: paid (≥ 0), received (≥ 0) and net (received − paid). */
+  fundingPaid: number
+  fundingReceived: number
+  fundingNet: number
 }
 
 export interface BacktestResult {

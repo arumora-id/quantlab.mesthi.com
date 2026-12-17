@@ -3,6 +3,7 @@ import { runExposureBacktest } from './exposureEngine'
 import { runFabioBacktest } from './fabioProxy'
 import { runFibSniperBacktest } from './fibSniper'
 import { setupToStrategy, type Setup } from './rules'
+import type { FundingEvent } from './funding'
 import { trendEnsembleWeights } from './trendEnsemble'
 import type { HtfData } from './timeframe'
 import type { BacktestConfig, BacktestResult, Candle } from './types'
@@ -17,14 +18,15 @@ export function runSetup(
   config: BacktestConfig,
   startIndex = 0,
   htf?: HtfData,
+  funding?: FundingEvent[],
 ): BacktestResult {
   if (setup.model?.kind === 'fibSniper') {
-    const { initialCapital, feeBps, slippageBps } = config
-    return runFibSniperBacktest(candles, setup.model, { initialCapital, feeBps, slippageBps }, startIndex, htf)
+    const { initialCapital, feeBps, slippageBps, includeFunding } = config
+    return runFibSniperBacktest(candles, setup.model, { initialCapital, feeBps, slippageBps, includeFunding }, startIndex, htf, funding)
   }
   if (setup.model?.kind === 'fabioProxy') {
-    const { initialCapital, feeBps, slippageBps } = config
-    return runFabioBacktest(candles, setup.model, { initialCapital, feeBps, slippageBps }, startIndex)
+    const { initialCapital, feeBps, slippageBps, includeFunding } = config
+    return runFabioBacktest(candles, setup.model, { initialCapital, feeBps, slippageBps, includeFunding }, startIndex, funding)
   }
   if (setup.model) {
     const weights = trendEnsembleWeights(candles, setup.model)
@@ -36,9 +38,11 @@ export function runSetup(
         feeBps: config.feeBps,
         slippageBps: config.slippageBps,
         rebalanceBand: setup.model.rebalanceBand,
+        includeFunding: config.includeFunding,
       },
       startIndex,
+      funding,
     )
   }
-  return runBacktest(candles, setupToStrategy(setup, htf), {}, config, startIndex)
+  return runBacktest(candles, setupToStrategy(setup, htf), {}, config, startIndex, funding)
 }

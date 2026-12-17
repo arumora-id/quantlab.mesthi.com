@@ -1,3 +1,4 @@
+import { fundingByBar, fundingFlow, type FundingEvent } from './funding'
 import { computeMetrics } from './metrics'
 import type { BacktestResult, Candle, EquityPoint, Trade } from './types'
 
@@ -7,6 +8,8 @@ export interface ExposureConfig {
   slippageBps: number
   /** Skip rebalances smaller than this change in weight (saves fees); entries and exits always trade. */
   rebalanceBand: number
+  /** Apply funding settlements (default on when events are given). */
+  includeFunding?: boolean
 }
 
 /**
@@ -19,8 +22,10 @@ export function runExposureBacktest(
   allWeights: number[],
   cfg: ExposureConfig,
   startIndex = 0,
+  fundingEvents?: FundingEvent[],
 ): BacktestResult {
   const candles = allCandles.slice(startIndex)
+  const funding = cfg.includeFunding === false ? new Map<number, FundingEvent[]>() : fundingByBar(candles, fundingEvents)
   const weights = allWeights.slice(startIndex)
   const fee = cfg.feeBps / 10_000
   const slip = cfg.slippageBps / 10_000
@@ -32,7 +37,7 @@ export function runExposureBacktest(
   let barsInMarket = 0
   const equity: EquityPoint[] = []
   const trades: Trade[] = []
-  let open: { side: 1 | -1; index: number; price: number; equity: number } | null = null
+  let open: { side: 1 | -1; index: number; price: number; equity: number; funding: number } | null = null
 
   const value = (price: number) => cash + units * price
   const closeTrade = (i: number, price: number, reason: Trade['exitReason']) => {
@@ -48,6 +53,7 @@ export function runExposureBacktest(
       returnPct: eq / open.equity - 1,
       bars: i - open.index + 1,
       exitReason: reason,
+      funding: open.funding,
     })
     open = null
   }
@@ -67,10 +73,16 @@ export function runExposureBacktest(
         cash -= delta * fill + Math.abs(delta) * fill * fee
         units = targetUnits
         weight = target
-        if (target !== 0 && !open) open = { side: target > 0 ? 1 : -1, index: i, price: fill, equity: before }
+        if (target !== 0 && !open) open = { side: target > 0 ? 1 : -1, index: i, price: fill, equity: before, funding: 0 }
       }
       pending = null
     }
+    if (units !== 0 && !wiped)
+      for (const ev of funding.get(i) ?? []) {
+        const flow = fundingFlow(units, ev, bar.open)
+        cash += flow
+        if (open) open.funding += flow
+      }
     let eq = value(bar.close)
     if (eq <= 0 && !wiped) {
       wiped = true

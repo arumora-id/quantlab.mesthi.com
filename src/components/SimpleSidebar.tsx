@@ -161,6 +161,14 @@ export function SimpleSidebar({
             onChange={(initialCapital) => onConfig({ ...config, initialCapital })}
           />
         </label>
+        <label className="check" title={t.risk.fundingHint}>
+          <input
+            type="checkbox"
+            checked={config.includeFunding !== false}
+            onChange={(e) => onConfig({ ...config, includeFunding: e.target.checked })}
+          />
+          {t.risk.funding}
+        </label>
         {setup.model ? (
           <p className="alert info" style={{ margin: 0 }}>
             {modelNote(t, setup.model)}

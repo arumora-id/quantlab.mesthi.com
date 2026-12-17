@@ -2,6 +2,9 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { useAuth } from '../auth/context'
 import { EquityChart, PriceChart, type LegendItem } from '../components/charts'
 import { ComparePanel } from '../components/ComparePanel'
+import { MultiCoinPanel } from '../components/MultiCoinPanel'
+import { RobustnessPanel } from '../components/RobustnessPanel'
+import { useFunding } from '../components/useFunding'
 import { DataPanel, type DataRequest } from '../components/DataPanel'
 import { Icon } from '../components/Icon'
 import { LangSwitch } from '../components/LangSwitch'
@@ -13,7 +16,7 @@ import { SimpleSidebar } from '../components/SimpleSidebar'
 import { barsFor } from '../lib/simple'
 import { SimpleSummary } from '../components/SimpleSummary'
 import { useHtfData } from '../components/useHtfData'
-import { BinanceUnreachableError, fetchFuturesKlines } from '../lib/backtest/binanceFutures'
+import { BinanceUnreachableError, fetchFuturesKlines, type Interval } from '../lib/backtest/binanceFutures'
 import type { RunRequest, RunResult } from '../lib/backtest/compute'
 import { StatusBar } from '../components/StatusBar'
 import { useWorkerTask } from '../components/useWorkerTask'
@@ -32,11 +35,13 @@ const DEFAULT_CONFIG: BacktestConfig = {
   leverage: 1,
   stopLossPct: 0,
   takeProfitPct: 0,
+  includeFunding: true,
 }
 
-type View = 'backtest' | 'compare'
+type View = 'backtest' | 'compare' | 'multi'
 type Mode = 'simple' | 'pro'
 const MODE_KEY = 'quantlab.mode'
+const TRIALS_KEY = 'quantlab.trials'
 const DEFAULT_DAYS = 1460
 
 export default function Workspace() {
@@ -77,6 +82,12 @@ export default function Workspace() {
   const [saved, setSaved] = useState<Setup[]>(() => loadSetups(email))
   const [config, setConfig] = useState<BacktestConfig>(DEFAULT_CONFIG)
   const [oosPct, setOosPct] = useState(30)
+  /** Setups tried so far (deflated Sharpe); defaults to everything the Compare tab runs. */
+  const [trials, setTrialsState] = useState(() => Number(localStorage.getItem(TRIALS_KEY)) || PRESETS.length + loadSetups(email).length)
+  const setTrials = (n: number) => {
+    localStorage.setItem(TRIALS_KEY, String(n))
+    setTrialsState(n)
+  }
   const [legend, setLegend] = useState<LegendItem[]>([])
   const abort = useRef<AbortController | null>(null)
 
@@ -122,22 +133,29 @@ export default function Workspace() {
   const oosStart = oosPct > 0 && candles.length ? Math.floor(candles.length * (1 - oosPct / 100)) : null
   const htfSetups = useMemo(() => [dSetup, ...PRESETS, ...saved], [dSetup, saved])
   const { htf, loading: htfLoading } = useHtfData(loaded?.symbol ?? null, candles, htfSetups)
+  const fundingOn = dConfig.includeFunding !== false
+  const funding = useFunding(loaded?.symbol ?? null, candles, fundingOn)
 
   // the backtest runs on a Web Worker: the page stays responsive and shows progress while it computes
   const runPayload = useMemo<RunRequest | null>(
-    () => (candles.length ? { candles, setup: dSetup, config: dConfig, oosStart, htf } : null),
-    [candles, dSetup, dConfig, oosStart, htf],
+    () =>
+      candles.length && !funding.loading
+        ? { candles, setup: dSetup, config: dConfig, oosStart, htf, funding: funding.events, interval: loaded?.interval ?? null, trials }
+        : null,
+    [candles, dSetup, dConfig, oosStart, htf, funding.events, funding.loading, loaded?.interval, trials],
   )
   const run = useWorkerTask<RunRequest, RunResult>('run', runPayload)
   const computed = run.result
   const shown = run.source // the exact inputs behind `computed`
-  const busy = loading || htfLoading || run.busy
+  const busy = loading || htfLoading || funding.loading || run.busy
   const statusText = loading
     ? loadProgress && loadProgress.loaded > 0
       ? t.status.data(loadProgress.loaded.toLocaleString(t.locale), loadProgress.total.toLocaleString(t.locale))
       : t.status.dataStart
     : htfLoading
       ? t.status.htf
+      : funding.loading
+        ? t.status.funding
       : run.busy
         ? t.status.compute
         : null
@@ -180,6 +198,9 @@ export default function Workspace() {
           </button>
           <button type="button" className="btn btn-sm btn-ghost" aria-pressed={view === 'compare'} title={t.ws.compareHint} onClick={() => setView('compare')}>
             {t.ws.compare}
+          </button>
+          <button type="button" className="btn btn-sm btn-ghost" aria-pressed={view === 'multi'} title={t.ws.multiHint} onClick={() => setView('multi')}>
+            {t.ws.multi}
           </button>
         </nav>
         <span className="spacer" />
@@ -234,7 +255,7 @@ export default function Workspace() {
           )}
         </aside>
 
-        <main className="main" ref={mainRef} tabIndex={-1} aria-label={view === 'compare' ? t.compare.title : t.ws.backtest}>
+        <main className="main" ref={mainRef} tabIndex={-1} aria-label={view === 'compare' ? t.compare.title : view === 'multi' ? t.multi.title : t.ws.backtest}>
           {errorText && (
             <div className="alert error error-row" role="alert">
               <span>{errorText}</span>
@@ -245,6 +266,7 @@ export default function Workspace() {
           )}
           {statusText && view === 'backtest' && <StatusBar text={statusText} progress={statusProgress} />}
           {run.error && <div className="alert error" role="alert">{t.status.failed(run.error)}</div>}
+          {funding.failed && view !== 'multi' && <div className="alert info">{t.status.fundingFailed}</div>}
 
           {computed && shown && view === 'backtest' && (
             <div className={`results${busy ? ' stale' : ''}`} aria-busy={busy}>
@@ -252,8 +274,9 @@ export default function Workspace() {
               {mode === 'simple' ? (
                 <SimpleSummary result={computed.result} oos={computed.oos} oosPct={oosPct} capital={shown.config.initialCapital} />
               ) : (
-                <MetricsGrid m={computed.result.metrics} oos={computed.oos} oosPct={oosPct} />
+                <MetricsGrid m={computed.result.metrics} oos={computed.oos} oosPct={oosPct} fundingOn={shown.config.includeFunding !== false} />
               )}
+              <RobustnessPanel report={computed.robustness} trials={trials} onTrials={setTrials} />
               <section className="card chart-card" aria-labelledby="price-title">
                 <div className="panel-head">
                   <h2 id="price-title">
@@ -317,10 +340,33 @@ export default function Workspace() {
               oosStart={oosStart}
               presets={PRESETS}
               saved={saved}
+              funding={funding.events}
+              interval={loaded?.interval ?? null}
               onLoad={(s) => {
                 setSetup(structuredClone(s))
                 setView('backtest')
               }}
+              onLoadAt={(s, tf: Interval) => {
+                setSetup(structuredClone(s))
+                const req = { ...request, interval: tf, bars: barsFor(tf, periodDays) }
+                setRequest(req)
+                load(req)
+                setView('backtest')
+              }}
+            />
+          )}
+          {loaded && view === 'multi' && (
+            <MultiCoinPanel
+              setup={dSetup}
+              presets={PRESETS}
+              saved={saved}
+              interval={loaded.interval}
+              bars={loaded.bars}
+              currentSymbol={loaded.symbol}
+              config={dConfig}
+              oosPct={oosPct}
+              trials={trials}
+              onTrials={setTrials}
             />
           )}
           <p className="muted" style={{ fontSize: 12, margin: 0 }}>

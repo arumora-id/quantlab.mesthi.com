@@ -1,3 +1,4 @@
+import { fundingByBar, fundingFlow, type FundingEvent } from './funding'
 import { computeMetrics } from './metrics'
 import type {
   BacktestConfig,
@@ -19,6 +20,10 @@ interface OpenPosition {
   margin: number
   /** Equity before the entry fee, for trade PnL. */
   invested: number
+  /** Position size in coin units (notional at entry / entry price). */
+  units: number
+  /** Funding settled while open (negative = paid). */
+  funding: number
 }
 
 /**
@@ -29,6 +34,11 @@ interface OpenPosition {
  *
  * Signals are computed on all candles (so indicators are warmed up), but trading and
  * metrics start flat at `startIndex`, e.g. for an out-of-sample window.
+ *
+ * Funding (when `config.includeFunding` is not false and events are given): every settlement inside a bar
+ * in which the position is open after that bar's open is applied to the position's margin, at the
+ * settlement mark price. A position held from one bar open to a later bar open pays the settlements
+ * in [entry, exit); on a bar with an intrabar stop/target, that bar's settlements are still charged.
  */
 export function runBacktest(
   allCandles: Candle[],
@@ -36,11 +46,13 @@ export function runBacktest(
   params: StrategyParams,
   config: BacktestConfig,
   startIndex = 0,
+  fundingEvents?: FundingEvent[],
 ): BacktestResult {
   const fee = config.feeBps / 10_000
   const slip = config.slippageBps / 10_000
   const lev = Math.max(1, config.leverage)
   const candles = allCandles.slice(startIndex)
+  const funding = config.includeFunding === false ? new Map<number, FundingEvent[]>() : fundingByBar(candles, fundingEvents)
   const targets = strategy
     .targets(allCandles, params)
     .slice(startIndex)
@@ -58,7 +70,7 @@ export function runBacktest(
   let barsInMarket = 0
 
   const valueAt = (p: OpenPosition, price: number) =>
-    Math.max(0, p.margin * (1 + p.side * lev * (price / p.entryPrice - 1)))
+    Math.max(0, p.margin + p.funding + p.side * p.units * (price - p.entryPrice))
 
   const close = (i: number, rawPrice: number, reason: ExitReason) => {
     const p = pos!
@@ -67,7 +79,7 @@ export function runBacktest(
     if (reason !== 'liquidation') {
       exitPrice = rawPrice * (1 - p.side * slip)
       const gross = valueAt(p, exitPrice)
-      const notional = p.margin * lev * (exitPrice / p.entryPrice)
+      const notional = p.units * exitPrice
       net = Math.max(0, gross - notional * fee)
     }
     const invested = p.invested
@@ -81,6 +93,7 @@ export function runBacktest(
       returnPct: net / invested - 1,
       bars: i - p.entryIndex + 1,
       exitReason: reason,
+      funding: p.funding,
     })
     cash = net
     pos = null
@@ -89,7 +102,8 @@ export function runBacktest(
 
   const open = (i: number, side: 1 | -1) => {
     const entryPrice = candles[i].open * (1 + side * slip)
-    pos = { side, entryIndex: i, entryPrice, margin: cash * Math.max(0, 1 - lev * fee), invested: cash }
+    const margin = cash * Math.max(0, 1 - lev * fee)
+    pos = { side, entryIndex: i, entryPrice, margin, invested: cash, units: (margin * lev) / entryPrice, funding: 0 }
     cash = 0
   }
 
@@ -105,6 +119,10 @@ export function runBacktest(
       pending = null
     }
 
+    if (pos) {
+      for (const ev of funding.get(i) ?? []) pos.funding += fundingFlow(pos.side * pos.units, ev, bar.open)
+      if (funding.has(i) && pos.margin + pos.funding <= 0) close(i, bar.open, 'liquidation')
+    }
     if (pos) checkIntrabar(i, bar)
 
     if (pos) barsInMarket++
@@ -142,7 +160,8 @@ export function runBacktest(
     const gapFill = (level: number) =>
       p.side === 1 ? Math.min(bar.open, level) : Math.max(bar.open, level)
 
-    const liq = lev > 1 || p.side === -1 ? p.entryPrice * (1 - p.side / lev) : NaN
+    // price where margin + funding + PnL reaches zero
+    const liq = lev > 1 || p.side === -1 ? p.entryPrice - (p.side * (p.margin + p.funding)) / p.units : NaN
     const stop =
       config.stopLossPct > 0 ? p.entryPrice * (1 - (p.side * config.stopLossPct) / 100) : NaN
 

@@ -6,7 +6,7 @@ import { date, fixed, money, pct, plainPct, price, tone } from '../lib/format'
 import type { Metrics, Trade } from '../lib/backtest/types'
 import { useI18n } from '../i18n/context'
 
-export function MetricsGrid({ m, oos, oosPct }: { m: Metrics; oos: Metrics | null; oosPct: number }) {
+export function MetricsGrid({ m, oos, oosPct, fundingOn = true }: { m: Metrics; oos: Metrics | null; oosPct: number; fundingOn?: boolean }) {
   const { t } = useI18n()
   const root = useRef<HTMLDivElement>(null)
   useGSAP(
@@ -23,7 +23,7 @@ export function MetricsGrid({ m, oos, oosPct }: { m: Metrics; oos: Metrics | nul
     },
     { scope: root, dependencies: [m] },
   )
-  const items: [string, string, string?][] = [
+  const items: [string, string, string?, string?][] = [
     [t.metrics.totalReturn, pct(m.totalReturn), tone(m.totalReturn)],
     [t.metrics.buyHold, pct(m.benchmarkReturn), tone(m.benchmarkReturn)],
     [t.metrics.cagr, pct(m.cagr), tone(m.cagr)],
@@ -35,6 +35,12 @@ export function MetricsGrid({ m, oos, oosPct }: { m: Metrics; oos: Metrics | nul
     [t.metrics.avgTrade, pct(m.avgTradeReturn), tone(m.avgTradeReturn)],
     [t.metrics.exposure, plainPct(m.exposure)],
     [t.metrics.finalEquity, money(m.finalEquity, t.locale)],
+    [
+      t.metrics.funding,
+      fundingOn ? money(m.fundingNet, t.locale) : t.metrics.fundingOff,
+      fundingOn ? tone(m.fundingNet) : '',
+      fundingOn ? t.metrics.fundingDetail(money(m.fundingPaid, t.locale), money(m.fundingReceived, t.locale)) : undefined,
+    ],
   ]
   if (oos)
     items.push(
@@ -43,10 +49,11 @@ export function MetricsGrid({ m, oos, oosPct }: { m: Metrics; oos: Metrics | nul
     )
   return (
     <div className="metrics" ref={root}>
-      {items.map(([label, value, cls]) => (
+      {items.map(([label, value, cls, detail]) => (
         <div className="card metric" key={label}>
           <span>{label}</span>
           <strong className={`num ${cls ?? ''}`}>{value}</strong>
+          {detail && <small className="muted">{detail}</small>}
         </div>
       ))}
     </div>
@@ -70,6 +77,7 @@ export function TradesTable({ trades }: { trades: Trade[] }) {
             <th scope="col">{tr.trades.reason}</th>
             <th scope="col">{tr.trades.pnl}</th>
             <th scope="col">{tr.trades.ret}</th>
+            <th scope="col">{tr.trades.funding}</th>
           </tr>
         </thead>
         <tbody>
@@ -86,6 +94,7 @@ export function TradesTable({ trades }: { trades: Trade[] }) {
               <td>{tr.trades.reasons[t.exitReason]}</td>
               <td className={`num ${tone(t.pnl)}`}>{money(t.pnl, tr.locale)}</td>
               <td className={`num ${tone(t.returnPct)}`}>{pct(t.returnPct)}</td>
+              <td className={`num ${tone(t.funding ?? 0)}`}>{t.funding ? money(t.funding, tr.locale) : '—'}</td>
             </tr>
           ))}
         </tbody>

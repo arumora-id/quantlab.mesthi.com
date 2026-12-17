@@ -1,3 +1,4 @@
+import { fundingByBar, fundingFlow, type FundingEvent } from './funding'
 import { computeMetrics } from './metrics'
 import type { BacktestResult, Candle, EquityPoint, Trade } from './types'
 
@@ -14,6 +15,8 @@ export interface CostConfig {
   initialCapital: number
   feeBps: number
   slippageBps: number
+  /** Apply funding settlements (default on when events are given). */
+  includeFunding?: boolean
 }
 
 export interface PlanSizing {
@@ -35,7 +38,10 @@ export function runPlannedTrades(
   cost: CostConfig,
   startIndex = 0,
   forceExit?: boolean[],
+  fundingEvents?: FundingEvent[],
 ): BacktestResult {
+  // indexed on the full series: this simulator walks `all` from startIndex
+  const funding = cost.includeFunding === false ? new Map<number, FundingEvent[]>() : fundingByBar(all, fundingEvents)
   const plans = allPlans.filter((x) => x.entryIndex >= startIndex)
   const fee = cost.feeBps / 10_000
   const slip = cost.slippageBps / 10_000
@@ -43,7 +49,7 @@ export function runPlannedTrades(
   const equity: EquityPoint[] = []
   let cash = cost.initialCapital
   let barsInMarket = 0
-  let pos: { side: 1 | -1; units: number; fill: number; stop: number; target: number; index: number; eq: number } | null = null
+  let pos: { side: 1 | -1; units: number; fill: number; stop: number; target: number; index: number; eq: number; funding: number } | null = null
   let next = 0
 
   const exit = (i: number, raw: number, reason: Trade['exitReason']) => {
@@ -61,6 +67,7 @@ export function runPlannedTrades(
       returnPct: cash / q.eq - 1,
       bars: i - q.index + 1,
       exitReason: reason,
+      funding: q.funding,
     })
     pos = null
   }
@@ -78,9 +85,15 @@ export function runPlannedTrades(
         const units = Math.min((cash * p.riskPct) / 100 / perUnitLoss, (p.maxWeight * cash) / fill)
         const eq = cash
         cash -= units * fill * fee
-        pos = { side: plan.side, units, fill, stop: plan.stop, target: plan.target, index: i, eq }
+        pos = { side: plan.side, units, fill, stop: plan.stop, target: plan.target, index: i, eq, funding: 0 }
       }
     }
+    if (pos)
+      for (const ev of funding.get(i) ?? []) {
+        const flow = fundingFlow(pos.side * pos.units, ev, bar.open)
+        cash += flow
+        pos.funding += flow
+      }
     if (pos) {
       const q = pos
       const stopHit = q.side === 1 ? bar.low <= q.stop : bar.high >= q.stop
