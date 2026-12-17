@@ -16,10 +16,11 @@ export const INTERVAL_SECONDS: Record<Interval, number> = {
 /**
  * A setup built for a finer timeframe cannot be judged on much coarser candles (e.g. a 1m session
  * model on daily bars trades zero times): returns the timeframe it needs when the loaded one is more
- * than 4x coarser, else null.
+ * than 4x coarser (any other timeframe for `strictInterval` setups), else null.
  */
 export function intervalMismatch(setup: Setup, interval: Interval | null | undefined): { needs: Interval; have: Interval } | null {
   const pref = setup.preferredInterval
   if (!pref || !interval || pref === interval) return null
+  if (setup.strictInterval) return { needs: pref, have: interval }
   return INTERVAL_SECONDS[interval] > 4 * INTERVAL_SECONDS[pref] ? { needs: pref, have: interval } : null
 }

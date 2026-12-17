@@ -1,5 +1,6 @@
 import type { Condition, Operand, Setup } from './rules'
 import { ZARATTINI_LOOKBACKS } from './trendEnsemble'
+import { WKMEANS_FIXED } from './wassersteinKMeans'
 
 const close: Operand = { kind: 'price', field: 'close' }
 const num = (value: number): Operand => ({ kind: 'number', value })
@@ -326,6 +327,20 @@ export const PRESETS: Setup[] = [
     ],
     entryLong: all({ left: ind('atr14'), op: '<', right: ind('atr100') }),
     exitLong: all({ left: ind('atr14'), op: '>', right: ind('atr100') }),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  {
+    // Horvath, Issa & Muguruza (2021): Wasserstein k-means on rolling log-return distributions;
+    // long in the calm regime, flat otherwise. Fixed numbers, see wassersteinKMeans.ts.
+    name: 'Wasserstein k-means regime (Horvath, Issa & Muguruza 2021)',
+    research: true,
+    preferredInterval: '1d',
+    strictInterval: true,
+    model: { kind: 'wkmeans', ...WKMEANS_FIXED },
+    indicators: [],
+    entryLong: none(),
+    exitLong: none(),
     entryShort: none(),
     exitShort: none(),
   },

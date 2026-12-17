@@ -180,6 +180,8 @@ const MODEL_FIELDS = {
     ['maxWeight', 0.1, 20, 0.1],
     ['tickBps', 0.1, 20, 0.1],
   ],
+  // fixed specification: nothing to edit
+  wkmeans: [],
   fabioProxy: [
     ['deltaMin', 0, 1, 0.05],
     ['watch', 1, 120, 1],
@@ -204,7 +206,9 @@ function ModelPanel({ setup, onChange }: { setup: Setup; onChange: (s: Setup) =>
           ? `${t.setup.modelLookbacks}: ${model.lookbacks.join(', ')}`
           : model.kind === 'fabioProxy'
             ? `${t.setup.mode}: ${model.mode}`
-            : t.setup.fibSniperRules}
+            : model.kind === 'wkmeans'
+              ? t.setup.wkmeansRules
+              : t.setup.fibSniperRules}
       </p>
       <div className="ind-params">
         {fields.map(([key, min, max, step]) => (

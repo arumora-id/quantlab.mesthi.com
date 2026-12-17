@@ -4,9 +4,25 @@ import { runFabioBacktest } from './fabioProxy'
 import { runFibSniperBacktest } from './fibSniper'
 import { setupToStrategy, type Setup } from './rules'
 import type { FundingEvent } from './funding'
+import { baseSeconds } from './timeframe'
 import { trendEnsembleWeights } from './trendEnsemble'
+import { wkMeansWeights, type WKMeansParams } from './wassersteinKMeans'
 import type { HtfData } from './timeframe'
 import type { BacktestConfig, BacktestResult, Candle } from './types'
+
+/**
+ * The full, OOS and gross passes of one backtest share the same candles: compute the (deterministic)
+ * regime weights once per candle array and parameter set.
+ */
+const wkCache = new WeakMap<Candle[], Map<string, number[]>>()
+function cachedWkWeights(candles: Candle[], p: WKMeansParams): number[] {
+  let byParams = wkCache.get(candles)
+  if (!byParams) wkCache.set(candles, (byParams = new Map()))
+  const key = JSON.stringify(p)
+  let w = byParams.get(key)
+  if (!w) byParams.set(key, (w = wkMeansWeights(candles, p)))
+  return w
+}
 
 /**
  * Runs any setup: rule setups use the full-position engine; sized models use the weight engine
@@ -27,6 +43,13 @@ export function runSetup(
   if (setup.model?.kind === 'fabioProxy') {
     const { initialCapital, feeBps, slippageBps, includeFunding } = config
     return runFabioBacktest(candles, setup.model, { initialCapital, feeBps, slippageBps, includeFunding }, startIndex, funding)
+  }
+  if (setup.model?.kind === 'wkmeans') {
+    // fixed daily specification: on any other timeframe it stays flat (and is reported N/A)
+    const daily = candles.length > 1 && baseSeconds(candles) === 86_400
+    const weights = daily ? cachedWkWeights(candles, setup.model) : candles.map(() => 0)
+    const { initialCapital, feeBps, slippageBps, includeFunding } = config
+    return runExposureBacktest(candles, weights, { initialCapital, feeBps, slippageBps, rebalanceBand: 0, includeFunding }, startIndex, funding)
   }
   if (setup.model) {
     const weights = trendEnsembleWeights(candles, setup.model)

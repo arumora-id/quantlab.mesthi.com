@@ -4,6 +4,7 @@ import type { Interval } from './binanceFutures'
 import type { FabioParams } from './fabioProxy'
 import type { FibSniperParams } from './fibSniper'
 import type { TrendEnsembleParams } from './trendEnsemble'
+import type { WKMeansParams } from './wassersteinKMeans'
 import type { Candle, Position, Strategy } from './types'
 
 /** One configured indicator in a setup, e.g. EMA(200) as "ema1". */
@@ -38,6 +39,7 @@ export type SetupModel =
   | ({ kind: 'trendEnsemble'; rebalanceBand: number } & TrendEnsembleParams)
   | ({ kind: 'fabioProxy' } & FabioParams)
   | ({ kind: 'fibSniper' } & FibSniperParams)
+  | ({ kind: 'wkmeans' } & WKMeansParams)
 
 export interface Setup {
   name: string
@@ -50,6 +52,8 @@ export interface Setup {
   model?: SetupModel
   /** Chart timeframe the setup is designed for; Simple mode switches to it when the setup is picked. */
   preferredInterval?: Interval
+  /** Only meaningful on exactly `preferredInterval` (other timeframes are N/A, not just much coarser ones). */
+  strictInterval?: boolean
   /** Shown with a "research" badge: evidence for the exact rules is weak or still being tested. */
   research?: boolean
 }

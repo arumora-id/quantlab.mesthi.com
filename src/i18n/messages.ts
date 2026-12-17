@@ -136,6 +136,8 @@ const id = {
     maxWeight: 'Bobot maksimum (1 = tanpa leverage)',
     rebalanceBand: 'Rebalance jika bobot berubah >',
     mode: 'Mode',
+    wkmeansRules:
+      'Angka tetap: log-return harian, jendela 35 return geser 7 bar, k = 2, jarak Wasserstein W1, barycenter median, k-means++ seed 0, fit ulang tiap 7 bar (expanding), sinyal mulai bar ke-365.',
     fibSniperRules: 'CHoCH dari swing terkonfirmasi → entry di zona retracement → stop di titik awal swing, target ekstensi.',
     swing: 'Lebar swing (bar kiri/kanan)',
     fibLow: 'Batas zona dekat (0,5)',
@@ -247,6 +249,8 @@ const id = {
     researchHint: 'Bukti untuk aturan persis ini masih lemah atau sedang diuji. Jangan anggap sudah terbukti.',
     modelNote: (vol: number) =>
       `Model ini mengatur ukuran posisinya sendiri (target volatilitas ${vol}% per tahun, tanpa leverage, hanya beli), jadi leverage, stop loss, dan short tidak dipakai.`,
+    modelNoteWk:
+      'Model ini menentukan posisinya sendiri (100% beli saat rezim tenang, 0% saat bergejolak; tanpa leverage, tanpa short), jadi leverage, stop loss, dan short tidak berlaku. Hanya untuk timeframe 1 hari.',
     modelNoteFib: (risk: number) =>
       `Model ini menentukan stop (di bawah/atas titik awal swing), target (ekstensi Fibonacci), dan ukuran posisinya sendiri (risiko ${risk}% ekuitas per trade), jadi leverage dan stop loss global tidak dipakai.`,
     modelNoteFabio: (risk: number) =>
@@ -324,6 +328,10 @@ const id = {
       'Bollinger Reversion': {
         tag: 'Kembali ke rata-rata',
         desc: 'Beli saat harga turun di bawah pita bawah Bollinger, keluar saat kembali ke tengah. Cocok untuk pasar menyamping.',
+      },
+      'Wasserstein k-means regime (Horvath, Issa & Muguruza 2021)': {
+        tag: 'Rezim pasar',
+        desc: 'Mengelompokkan tiap 35 hari terakhir menjadi rezim "tenang" atau "bergejolak" berdasarkan bentuk sebaran return-nya (k-means dengan jarak Wasserstein). Beli saat rezim tenang, keluar saat bergejolak. Hanya beli, harian.',
       },
       'Connors RSI(2) (Connors & Alvarez 2009)': {
         tag: 'Beli saat koreksi pendek',
@@ -660,6 +668,8 @@ const en: Messages = {
     maxWeight: 'Max weight (1 = no leverage)',
     rebalanceBand: 'Rebalance when weight changes >',
     mode: 'Mode',
+    wkmeansRules:
+      'Fixed numbers: daily log returns, windows of 35 returns sliding 7 bars, k = 2, Wasserstein W1 distance, median barycenter, k-means++ seed 0, refit every 7 bars (expanding), signals from bar 365.',
     fibSniperRules: 'CHoCH from confirmed swings → entry in the retracement zone → stop at the swing origin, extension target.',
     swing: 'Swing width (bars each side)',
     fibLow: 'Near zone edge (0.5)',
@@ -771,6 +781,8 @@ const en: Messages = {
     researchHint: 'Evidence for these exact rules is weak or still being tested. Do not treat it as proven.',
     modelNote: (vol) =>
       `This model sizes its own position (target volatility ${vol}% per year, no leverage, long only), so leverage, stop loss and shorts do not apply.`,
+    modelNoteWk:
+      'This model sets its own position (100% long in the calm regime, 0% when turbulent; no leverage, no shorts), so leverage, stop loss and shorts do not apply. Daily timeframe only.',
     modelNoteFib: (risk) =>
       `This model sets its own stop (beyond the swing origin), target (Fibonacci extension) and position size (${risk}% of equity at risk per trade), so the global leverage and stop loss do not apply.`,
     modelNoteFabio: (risk) =>
@@ -848,6 +860,10 @@ const en: Messages = {
       'Bollinger Reversion': {
         tag: 'Back to the mean',
         desc: 'Buys when price drops below the lower Bollinger band, exits when it returns to the middle. Suits sideways markets.',
+      },
+      'Wasserstein k-means regime (Horvath, Issa & Muguruza 2021)': {
+        tag: 'Market regime',
+        desc: 'Groups every last-35-day window into a "calm" or "turbulent" regime by the shape of its return distribution (k-means with the Wasserstein distance). Long in the calm regime, flat when turbulent. Long only, daily.',
       },
       'Connors RSI(2) (Connors & Alvarez 2009)': {
         tag: 'Buy short dips',
