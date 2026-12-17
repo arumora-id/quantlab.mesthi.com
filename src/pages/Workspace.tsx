@@ -5,6 +5,7 @@ import { ComparePanel } from '../components/ComparePanel'
 import { MultiCoinPanel } from '../components/MultiCoinPanel'
 import { RobustnessPanel } from '../components/RobustnessPanel'
 import { useFunding } from '../components/useFunding'
+import { isNarratorOwner } from '../lib/narrate'
 import { DataPanel, type DataRequest } from '../components/DataPanel'
 import { Icon } from '../components/Icon'
 import { LangSwitch } from '../components/LangSwitch'
@@ -82,6 +83,15 @@ export default function Workspace() {
   const [saved, setSaved] = useState<Setup[]>(() => loadSetups(email))
   const [config, setConfig] = useState<BacktestConfig>(DEFAULT_CONFIG)
   const [oosPct, setOosPct] = useState(30)
+  /** Only the owner's account sees the AI review (the server enforces it with a token). */
+  const [aiOwner, setAiOwner] = useState(false)
+  useEffect(() => {
+    let live = true
+    isNarratorOwner(email).then((ok) => live && setAiOwner(ok), () => live && setAiOwner(false))
+    return () => {
+      live = false
+    }
+  }, [email])
   /** Setups tried so far (deflated Sharpe); defaults to everything the Compare tab runs. */
   const [trials, setTrialsState] = useState(() => Number(localStorage.getItem(TRIALS_KEY)) || PRESETS.length + loadSetups(email).length)
   const setTrials = (n: number) => {
@@ -280,14 +290,14 @@ export default function Workspace() {
                 report={computed.robustness}
                 trials={trials}
                 onTrials={setTrials}
-                narrate={{
+                narrate={aiOwner ? {
                   mode: 'single',
                   setupName: shown.setup.name,
                   symbol: loaded?.symbol,
                   interval: loaded?.interval,
                   bars: shown.candles.length,
                   metrics: computed.result.metrics,
-                }}
+                } : undefined}
               />
               <section className="card chart-card" aria-labelledby="price-title">
                 <div className="panel-head">
@@ -379,6 +389,7 @@ export default function Workspace() {
               oosPct={oosPct}
               trials={trials}
               onTrials={setTrials}
+              aiOwner={aiOwner}
             />
           )}
           <p className="muted" style={{ fontSize: 12, margin: 0 }}>

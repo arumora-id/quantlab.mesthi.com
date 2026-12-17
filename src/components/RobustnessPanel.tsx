@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useI18n } from '../i18n/context'
-import { requestNarrative, type NarrateContext, type NarrateResult } from '../lib/narrate'
+import { getNarratorToken, requestNarrative, setNarratorToken, type NarrateContext, type NarrateResult } from '../lib/narrate'
 import type { RobustnessReport } from '../lib/backtest/robustness'
 import { fixed, pct, plainPct, tone } from '../lib/format'
 
@@ -20,6 +20,8 @@ export function RobustnessPanel({ report, trials, onTrials, idSuffix = '', narra
   const [story, setStory] = useState<{ report: RobustnessReport; busy: boolean; result: NarrateResult | null } | null>(null)
   // a new report invalidates the old narrative
   useEffect(() => setStory(null), [report])
+  const [hasToken, setHasToken] = useState(() => !!getNarratorToken())
+  const [tokenDraft, setTokenDraft] = useState('')
   const askAi = async () => {
     if (!narrate) return
     setStory({ report, busy: true, result: null })
@@ -124,9 +126,29 @@ export function RobustnessPanel({ report, trials, onTrials, idSuffix = '', narra
       </p>
       {narrate && report.verdict !== 'untestable' && (
         <div className="robust-ai">
-          <button type="button" className="btn btn-sm" onClick={askAi} disabled={story?.busy}>
-            {story?.busy ? r.aiBusy : r.aiAsk}
-          </button>
+          {hasToken ? (
+            <button type="button" className="btn btn-sm" onClick={askAi} disabled={story?.busy}>
+              {story?.busy ? r.aiBusy : r.aiAsk}
+            </button>
+          ) : (
+            <form
+              className="robust-token"
+              onSubmit={(e) => {
+                e.preventDefault()
+                setNarratorToken(tokenDraft.trim())
+                setHasToken(!!tokenDraft.trim())
+                setTokenDraft('')
+              }}
+            >
+              <label className="field">
+                <span>{r.aiToken}</span>
+                <input className="input" type="password" autoComplete="off" value={tokenDraft} onChange={(e) => setTokenDraft(e.target.value)} />
+              </label>
+              <button type="submit" className="btn btn-sm">
+                {r.aiTokenSave}
+              </button>
+            </form>
+          )}
           {story?.result?.ok && (
             <div className="robust-ai-text">
               <strong>{r.aiTitle}</strong>
@@ -134,7 +156,24 @@ export function RobustnessPanel({ report, trials, onTrials, idSuffix = '', narra
               <small className="muted">{r.aiCaveat}</small>
             </div>
           )}
-          {story?.result && !story.result.ok && <small className="muted">{r.aiError[story.result.reason]}</small>}
+          {story?.result && !story.result.ok && (
+            <small className="muted">
+              {r.aiError[story.result.reason]}{' '}
+              {story.result.reason === 'unauthorized' && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => {
+                    setNarratorToken('')
+                    setHasToken(false)
+                    setStory(null)
+                  }}
+                >
+                  {r.aiTokenReset}
+                </button>
+              )}
+            </small>
+          )}
         </div>
       )}
     </section>

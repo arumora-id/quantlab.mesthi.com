@@ -1321,3 +1321,10 @@ tr.row-na td {
   white-space: pre-wrap;
   line-height: 1.55;
 }
+
+.robust-token {
+  display: flex;
+  gap: var(--space-2);
+  align-items: end;
+  flex-wrap: wrap;
+}

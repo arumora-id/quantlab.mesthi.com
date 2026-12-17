@@ -11,11 +11,14 @@
 // - `claude -p` runs with no tools, no MCP servers, no session saved, from an empty directory.
 // - One run at a time, a short queue, per-client and daily caps, a timeout, and a result cache.
 //
-// Env: NARRATOR_HOST (default 127.0.0.1), NARRATOR_PORT (8791), NARRATOR_MODEL (claude-opus-5-5),
+// Access: only requests carrying NARRATOR_TOKEN in `x-narrator-token` are served (the app's login is
+// browser-local, so the owner check must live here). Without a token configured, nothing is served.
+//
+// Env: NARRATOR_TOKEN (required), NARRATOR_HOST (default 127.0.0.1), NARRATOR_PORT (8791), NARRATOR_MODEL (claude-opus-5-5),
 //      NARRATOR_CLAUDE (path to claude), NARRATOR_PER_HOUR (6), NARRATOR_PER_DAY (150),
 //      NARRATOR_TIMEOUT_MS (90000), NARRATOR_CWD (an empty working directory).
 import { spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -29,6 +32,7 @@ const PER_HOUR = Number(process.env.NARRATOR_PER_HOUR ?? 6)
 const PER_DAY = Number(process.env.NARRATOR_PER_DAY ?? 150)
 const TIMEOUT_MS = Number(process.env.NARRATOR_TIMEOUT_MS ?? 90_000)
 const CWD = process.env.NARRATOR_CWD ?? join(tmpdir(), 'quantlab-narrator')
+const TOKEN = process.env.NARRATOR_TOKEN ?? ''
 const MAX_BODY = 16_384
 const MAX_QUEUE = 4
 mkdirSync(CWD, { recursive: true })
@@ -212,6 +216,14 @@ async function narrate(prompt) {
 }
 
 // ---------- http ----------
+/** Constant-time comparison against the configured token; false when none is configured. */
+export function tokenOk(given, expected = TOKEN) {
+  if (!expected || typeof given !== 'string') return false
+  const a = createHash('sha256').update(given).digest()
+  const b = createHash('sha256').update(expected).digest()
+  return timingSafeEqual(a, b)
+}
+
 const send = (res, status, body) => {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
   res.end(JSON.stringify(body))
@@ -222,6 +234,7 @@ export function startServer() {
     if (req.method === 'GET' && req.url === '/api/narrate/health') return send(res, 200, { ok: true, model: MODEL })
     if (req.method !== 'POST' || req.url !== '/api/narrate') return send(res, 404, { error: 'not found' })
     if (req.headers['x-quantlab'] !== '1') return send(res, 403, { error: 'forbidden' })
+    if (!tokenOk(req.headers['x-narrator-token'])) return send(res, 401, { error: 'unauthorized' })
     let size = 0
     const chunks = []
     req.on('data', (c) => {
@@ -252,6 +265,7 @@ export function startServer() {
       }
     })
   })
+  if (!TOKEN) console.warn('NARRATOR_TOKEN is not set: every request will be refused')
   server.listen(PORT, HOST, () => console.log(`quantlab narrator on ${HOST}:${PORT} (${MODEL})`))
   return server
 }

@@ -57,9 +57,11 @@ interface Props {
   oosPct: number
   trials: number
   onTrials: (n: number) => void
+  /** Show the AI review (owner account only). */
+  aiOwner?: boolean
 }
 
-export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentSymbol, config, oosPct, trials, onTrials }: Props) {
+export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentSymbol, config, oosPct, trials, onTrials, aiOwner = false }: Props) {
   const { t } = useI18n()
   const m = t.multi
   const choices = useMemo(() => [setup, ...presets.filter((p) => p.name !== setup.name), ...saved.filter((p) => p.name !== setup.name)], [setup, presets, saved])
@@ -238,7 +240,7 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
             onTrials={onTrials}
             idSuffix="-multi"
             narrate={
-              res.portfolio
+              res.portfolio && aiOwner
                 ? { mode: 'multi', setupName: task.source?.setup.name ?? '', interval: task.source?.interval, bars, metrics: res.portfolio.metrics }
                 : undefined
             }

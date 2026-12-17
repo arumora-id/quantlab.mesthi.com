@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPrompt, sanitize } from './narrator.mjs'
+import { buildPrompt, sanitize, tokenOk } from './narrator.mjs'
 
 const report = {
   score: 42,
@@ -8,6 +8,15 @@ const report = {
   checks: [{ key: 'trades', score: 0.5, weight: 15 }, { key: 'evil', score: 1, weight: 1 }],
   stats: { trades: 22, meanTrade: 0.01, dsr: 0.7, trials: 18, coins: null, extra: 'x' },
 }
+
+describe('narrator access', () => {
+  it('needs the configured token', () => {
+    expect(tokenOk('s3cret', 's3cret')).toBe(true)
+    expect(tokenOk('wrong', 's3cret')).toBe(false)
+    expect(tokenOk(undefined, 's3cret')).toBe(false)
+    expect(tokenOk('anything', '')).toBe(false)
+  })
+})
 
 describe('narrator input', () => {
   it('keeps only whitelisted fields and cleans names', () => {
