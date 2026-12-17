@@ -232,7 +232,17 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
             </div>
           </section>
 
-          <RobustnessPanel report={res.robustness} trials={trials} onTrials={onTrials} idSuffix="-multi" />
+          <RobustnessPanel
+            report={res.robustness}
+            trials={trials}
+            onTrials={onTrials}
+            idSuffix="-multi"
+            narrate={
+              res.portfolio
+                ? { mode: 'multi', setupName: task.source?.setup.name ?? '', interval: task.source?.interval, bars, metrics: res.portfolio.metrics }
+                : undefined
+            }
+          />
 
           {res.portfolio && (
             <section className="card chart-card" aria-labelledby="multi-port">

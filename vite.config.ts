@@ -7,6 +7,8 @@ export default defineConfig({
   server: {
     // same route as production (deploy/nginx-binance-proxy.conf)
     proxy: {
+      // server/narrator.mjs (claude -p on the host); same path as production
+      '/api/narrate': { target: 'http://127.0.0.1:8791', changeOrigin: false },
       '/api/binance': {
         target: 'https://fapi.binance.com',
         changeOrigin: true,

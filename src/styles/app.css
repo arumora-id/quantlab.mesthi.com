@@ -1298,3 +1298,26 @@ tr.row-na td {
   display: flex;
   gap: var(--space-2);
 }
+
+.robust-ai {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.robust-ai-text {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  border-left: 4px solid var(--color-info);
+  background: var(--color-background);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.robust-ai-text p {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.55;
+}

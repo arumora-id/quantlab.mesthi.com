@@ -276,7 +276,19 @@ export default function Workspace() {
               ) : (
                 <MetricsGrid m={computed.result.metrics} oos={computed.oos} oosPct={oosPct} fundingOn={shown.config.includeFunding !== false} />
               )}
-              <RobustnessPanel report={computed.robustness} trials={trials} onTrials={setTrials} />
+              <RobustnessPanel
+                report={computed.robustness}
+                trials={trials}
+                onTrials={setTrials}
+                narrate={{
+                  mode: 'single',
+                  setupName: shown.setup.name,
+                  symbol: loaded?.symbol,
+                  interval: loaded?.interval,
+                  bars: shown.candles.length,
+                  metrics: computed.result.metrics,
+                }}
+              />
               <section className="card chart-card" aria-labelledby="price-title">
                 <div className="panel-head">
                   <h2 id="price-title">

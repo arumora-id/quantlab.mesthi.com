@@ -1,0 +1,24 @@
+# QuantLab AI review (server/narrator.mjs): `claude -p` with no tools, behind quantlab nginx /api/narrate.
+# Install (user unit, linger already on for this account):
+#   mkdir -p ~/.config/systemd/user && cp deploy/quantlab-narrator.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now quantlab-narrator
+# Logs: journalctl --user -u quantlab-narrator -f
+[Unit]
+Description=QuantLab narrator (claude -p) on the ai-engineer_default gateway
+After=network-online.target docker.service
+
+[Service]
+Environment=NARRATOR_HOST=172.18.0.1
+Environment=NARRATOR_PORT=8791
+Environment=NARRATOR_MODEL=claude-opus-5-5
+Environment=NARRATOR_CLAUDE=/home/ubuntu/.local/bin/claude
+Environment=NARRATOR_PER_HOUR=6
+Environment=NARRATOR_PER_DAY=150
+ExecStart=/home/ubuntu/.nvm/versions/node/v26.6.0/bin/node /home/ubuntu/ai-project/quantlab.mesthi.com/server/narrator.mjs
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

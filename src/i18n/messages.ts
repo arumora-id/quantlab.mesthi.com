@@ -410,7 +410,16 @@ const id = {
     trialsHint: 'Makin banyak setup dicoba, makin besar peluang menemukan yang bagus karena kebetulan. Isi dengan jujur.',
     disclaimer:
       'Hasil historis bukan jaminan hasil ke depan. "Lolos uji robustness" berarti hasilnya tahan terhadap uji statistik dasar di data ini, bukan pasti untung. Bukan saran investasi.',
-    llmNote: 'Narasi AI (opsional) butuh backend + API key di server; belum diaktifkan.',
+    aiAsk: 'Minta ulasan AI (Claude)',
+    aiBusy: 'Claude sedang menulis…',
+    aiTitle: 'Ulasan AI',
+    aiCaveat: 'Ditulis Claude dari angka di atas. AI bisa salah; angka dan peringatan di atas yang jadi acuan. Bukan saran investasi.',
+    aiError: {
+      unavailable: 'Ulasan AI belum aktif di server ini.',
+      limit: 'Batas ulasan AI tercapai, coba lagi nanti.',
+      busy: 'Server sedang sibuk, coba lagi sebentar lagi.',
+      failed: 'Ulasan AI gagal dibuat.',
+    } as Record<'unavailable' | 'limit' | 'busy' | 'failed', string>,
   },
   multi: {
     title: 'Uji banyak koin',
@@ -913,7 +922,16 @@ const en: Messages = {
     trialsHint: 'The more setups you try, the likelier one looks good by luck. Be honest here.',
     disclaimer:
       'Historical results do not guarantee future results. "Passes the robustness tests" means the result holds up to basic statistical tests on this data, not that it will make money. Not investment advice.',
-    llmNote: 'The optional AI narrative needs a backend + API key on the server; not enabled yet.',
+    aiAsk: 'Ask for an AI review (Claude)',
+    aiBusy: 'Claude is writing…',
+    aiTitle: 'AI review',
+    aiCaveat: 'Written by Claude from the numbers above. AI can be wrong; the numbers and warnings above are what count. Not investment advice.',
+    aiError: {
+      unavailable: 'The AI review is not enabled on this server.',
+      limit: 'AI review limit reached, try again later.',
+      busy: 'The server is busy, try again shortly.',
+      failed: 'The AI review could not be created.',
+    },
   },
   multi: {
     title: 'Test on many coins',

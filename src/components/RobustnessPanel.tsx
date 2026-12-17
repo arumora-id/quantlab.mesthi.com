@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import { useI18n } from '../i18n/context'
+import { requestNarrative, type NarrateContext, type NarrateResult } from '../lib/narrate'
 import type { RobustnessReport } from '../lib/backtest/robustness'
 import { fixed, pct, plainPct, tone } from '../lib/format'
 
@@ -8,11 +10,22 @@ interface Props {
   onTrials?: (n: number) => void
   /** Heading id suffix, so two panels on one page keep unique ids. */
   idSuffix?: string
+  /** Enables the optional server-side AI narrative. */
+  narrate?: NarrateContext
 }
 
 /** Deterministic robustness verdict, the checks behind it, and plain warnings. */
-export function RobustnessPanel({ report, trials, onTrials, idSuffix = '' }: Props) {
-  const { t } = useI18n()
+export function RobustnessPanel({ report, trials, onTrials, idSuffix = '', narrate }: Props) {
+  const { t, lang } = useI18n()
+  const [story, setStory] = useState<{ report: RobustnessReport; busy: boolean; result: NarrateResult | null } | null>(null)
+  // a new report invalidates the old narrative
+  useEffect(() => setStory(null), [report])
+  const askAi = async () => {
+    if (!narrate) return
+    setStory({ report, busy: true, result: null })
+    const result = await requestNarrative(report, narrate, lang)
+    setStory((s) => (s && s.report === report ? { report, busy: false, result } : s))
+  }
   const r = t.robust
   const s = report.stats
   const titleId = `robust-title${idSuffix}`
@@ -109,7 +122,21 @@ export function RobustnessPanel({ report, trials, onTrials, idSuffix = '' }: Pro
       <p className="alert warn-box" style={{ margin: 0 }}>
         {r.disclaimer}
       </p>
-      <small className="muted">{r.llmNote}</small>
+      {narrate && report.verdict !== 'untestable' && (
+        <div className="robust-ai">
+          <button type="button" className="btn btn-sm" onClick={askAi} disabled={story?.busy}>
+            {story?.busy ? r.aiBusy : r.aiAsk}
+          </button>
+          {story?.result?.ok && (
+            <div className="robust-ai-text">
+              <strong>{r.aiTitle}</strong>
+              <p>{story.result.text}</p>
+              <small className="muted">{r.aiCaveat}</small>
+            </div>
+          )}
+          {story?.result && !story.result.ok && <small className="muted">{r.aiError[story.result.reason]}</small>}
+        </div>
+      )}
     </section>
   )
 }

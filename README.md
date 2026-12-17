@@ -62,9 +62,24 @@ Aktifkan proxy di nginx dengan `deploy/nginx-binance-proxy.conf` (petunjuk ada d
 - **Bandingkan**: semua preset + setup tersimpan diuji pada data yang sama, bisa diurutkan per return, return
   out-of-sample, Sharpe, drawdown, profit factor, win rate.
 
+## Funding, multi-koin, robustness, ulasan AI
+
+- **Funding rate** (`funding.ts`): `/fapi/v1/fundingRate` (paginasi `startTime`, `limit=1000`), diterapkan di ketiga engine
+  selama posisi terbuka: long bayar `notional × rate`, short menerima (kebalikannya saat rate negatif). Toggle di panel risiko (default ON).
+- **Multi-koin** (`multi.ts`, tab Multi-koin): satu setup di top-N pair berdasarkan volume 24 jam + pilihan manual, maks. 3 unduhan sekaligus,
+  cache per sesi. Sebaran hasil, tabel per koin, portofolio bobot sama atau 1/volatilitas.
+- **Robustness** (`robustness.ts`): skor deterministik dari jumlah trade, IS vs OOS, % koin profit, deflated Sharpe, bootstrap CI,
+  dampak biaya, dan buy & hold dengan volatilitas sama, plus flag. Compare menandai setup yang butuh timeframe lain sebagai N/A.
+- **Ulasan AI** (`server/narrator.mjs`, opsional): server kecil di host yang menjalankan `claude -p` tanpa tool. Browser hanya mengirim
+  angka; server menyusun ulang prompt dari whitelist. Unit: `deploy/quantlab-narrator.service`; nginx: `location = /api/narrate`.
+  Saat `npm run dev`, jalankan `node server/narrator.mjs` (127.0.0.1:8791); Vite mem-proxy `/api/narrate`.
+
 ## Batasan yang diketahui
 
-- Funding rate belum dihitung; likuidasi = margin habis (tanpa maintenance margin / mark price).
+- Likuidasi = margin habis (tanpa maintenance margin / mark price). Funding dihitung per settlement Binance; settlement di bar
+  dengan stop/target intrabar tetap dihitung untuk bar itu.
+- Multi-koin: filter MTF memakai candle yang di-resample dari data yang dimuat (tanpa warm-up timeframe besar);
+  biaya rebalance antar-koin di portofolio diabaikan.
 - Stop dan take profit di bar yang sama: diasumsikan stop dulu (konservatif).
 - Belum semua indikator TradingView tersedia; tambah di `INDICATORS` pada `catalog.ts` (satu objek per indikator).
 
