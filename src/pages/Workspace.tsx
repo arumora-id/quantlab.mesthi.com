@@ -9,6 +9,7 @@ import { useFunding } from '../components/useFunding'
 import { useSpot } from '../components/useSpot'
 import { useDvol } from '../components/useDvol'
 import { StraddleStats } from '../components/StraddleStats'
+import { VolTargetStats } from '../components/VolTargetStats'
 import { dvolCurrency } from '../lib/backtest/deribit'
 import { isNarratorOwner } from '../lib/narrate'
 import { DataPanel, type DataRequest } from '../components/DataPanel'
@@ -319,6 +320,7 @@ export default function Workspace() {
               )}
               {computed.result.va80 && <Va80Stats r={computed.result} />}
               {computed.result.straddle && <StraddleStats r={computed.result} volMatchedBH={computed.robustness.stats.volMatchedBH} />}
+              {shown.setup.model?.kind === 'volTarget' && <VolTargetStats r={computed.result} />}
               <RobustnessPanel
                 report={computed.robustness}
                 trials={trials}

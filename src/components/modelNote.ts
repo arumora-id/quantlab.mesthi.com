@@ -10,5 +10,6 @@ export function modelNote(t: Messages, model: SetupModel) {
   if (model.kind === 'carryCrash') return t.simple.modelNoteCrash
   if (model.kind === 'va80') return t.simple.modelNoteVa80
   if (model.kind === 'straddle') return t.simple.modelNoteStraddle
+  if (model.kind === 'volTarget') return t.simple.modelNoteVolTarget
   return t.simple.modelNote(model.targetVol)
 }

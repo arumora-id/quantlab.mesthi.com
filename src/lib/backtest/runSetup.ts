@@ -9,6 +9,7 @@ import { baseSeconds } from './timeframe'
 import { runVa80Backtest } from './va80'
 import type { DvolPoint } from './deribit'
 import { runStraddleBacktest } from './straddle'
+import { runVolTargetBacktest } from './volTarget'
 import { trendEnsembleWeights } from './trendEnsemble'
 import { wkMeansWeights, type WKMeansParams } from './wassersteinKMeans'
 import type { HtfData } from './timeframe'
@@ -45,6 +46,12 @@ export function runSetup(
   dvol?: DvolPoint[],
 ): BacktestResult {
   const daily = candles.length > 1 && baseSeconds(candles) === 86_400
+  if (setup.model?.kind === 'volTarget') {
+    // fixed daily specification with its own cost (10 bps × |weight change|) and funding always on;
+    // grossConfig (no fee, no slippage) removes both, for the cost-impact check
+    const costFree = config.feeBps === 0 && config.slippageBps === 0 && config.includeFunding === false
+    return runVolTargetBacktest(daily ? candles : [], setup.model, config.initialCapital, startIndex, funding, costFree)
+  }
   if (setup.model?.kind === 'straddle') {
     // fixed daily specification; without DVOL (other coins) or on another timeframe: no trades.
     // grossConfig (no fee, no slippage) also removes the option fees, for the cost-impact check.

@@ -139,6 +139,8 @@ const id = {
     maxWeight: 'Bobot maksimum (1 = tanpa leverage)',
     rebalanceBand: 'Rebalance jika bobot berubah >',
     mode: 'Mode',
+    volTargetRules:
+      'Angka tetap: bobot di close t = min(0,12 / σ, 1), σ = deviasi standar (sampel) 30 log-return harian terakhir × √365; dipakai di open bar berikutnya, rebalance tiap bar; biaya 10 bps × |perubahan bobot|; funding atas bobot yang dipegang.',
     straddleRules:
       'Angka tetap: tiap 30 hari jual 1 call + 1 put ATM (K = close, T = 30/365, r = 0), notional = ekuitas; harga Black-Scholes dengan σ = DVOL/100 − 0,01; fee jual 3 bps per kaki (maks. 12,5% premi), settlement 1,5 bps per kaki di close hari ke-30; mark-to-market harian dengan DVOL hari itu.',
     va80Rules:
@@ -260,6 +262,8 @@ const id = {
     researchHint: 'Bukti untuk aturan persis ini masih lemah atau sedang diuji. Jangan anggap sudah terbukti.',
     modelNote: (vol: number) =>
       `Model ini mengatur ukuran posisinya sendiri (target volatilitas ${vol}% per tahun, tanpa leverage, hanya beli), jadi leverage, stop loss, dan short tidak dipakai.`,
+    modelNoteVolTarget:
+      'Model ini menentukan besar posisinya sendiri (0–100% long, tanpa leverage, tanpa short) dengan biaya tetap 10 bps × perubahan bobot dan funding selalu dihitung; fee/slippage, leverage, stop loss, dan toggle funding global tidak berlaku. Hanya 1 hari.',
     modelNoteStraddle:
       'Model ini menjual opsi sendiri (straddle ATM, notional = ekuitas, tanpa leverage) dengan fee opsi tetap; fee/slippage, leverage, stop loss, dan funding global tidak berlaku. Butuh indeks DVOL Deribit, jadi hanya BTCUSDT dan ETHUSDT, timeframe 1 hari. Kerugian bisa sangat besar saat harga bergerak jauh.',
     modelNoteVa80:
@@ -351,6 +355,10 @@ const id = {
       'Wasserstein k-means regime (Horvath, Issa & Muguruza 2021)': {
         tag: 'Rezim pasar',
         desc: 'Mengelompokkan tiap 35 hari terakhir menjadi rezim "tenang" atau "bergejolak" berdasarkan bentuk sebaran return-nya (k-means dengan jarak Wasserstein). Beli saat rezim tenang, keluar saat bergejolak. Hanya beli, harian.',
+      },
+      'Vol targeting 12% long-only (Moreira & Muir 2017; Harvey et al. 2018)': {
+        tag: 'Atur besar posisi',
+        desc: 'Selalu beli, tapi besar posisinya disesuaikan tiap hari supaya gejolaknya sekitar 12% per tahun: posisi mengecil saat pasar bergejolak dan maksimal 100% saat tenang. Hanya beli, tanpa leverage.',
       },
       'Short straddle bulanan (Black-Scholes, σ = DVOL)': {
         tag: 'Jual volatilitas',
@@ -507,6 +515,14 @@ const id = {
     bars: 'Bar',
     empty: 'Pilih koin lalu tekan Jalankan.',
     tfNote: (tf: string) => `Timeframe dan periode mengikuti data yang dimuat (${tf}). Data timeframe besar untuk filter MTF dibentuk ulang dari candle yang dimuat.`,
+  },
+  volTarget: {
+    title: 'Vol targeting dibanding buy & hold',
+    strategy: 'Vol targeting 12%',
+    bh: 'Buy & hold',
+    bhSameVol: 'Buy & hold, volatilitas sama',
+    vol: 'Volatilitas tahunan',
+    note: 'Buy & hold volatilitas sama = return buy & hold yang tiap harinya diskalakan ke volatilitas strategi ini (tanpa biaya), pembanding yang adil untuk strategi dengan posisi lebih kecil.',
   },
   straddle: {
     title: 'Statistik short straddle',
@@ -750,6 +766,8 @@ const en: Messages = {
     maxWeight: 'Max weight (1 = no leverage)',
     rebalanceBand: 'Rebalance when weight changes >',
     mode: 'Mode',
+    volTargetRules:
+      'Fixed numbers: weight at close t = min(0.12 / σ, 1), σ = sample standard deviation of the last 30 daily log returns × √365; applied from the next open, rebalanced every bar; cost 10 bps × |weight change|; funding on the weight held.',
     straddleRules:
       'Fixed numbers: every 30 days sell 1 ATM call + 1 ATM put (K = close, T = 30/365, r = 0), notional = equity; Black-Scholes price with σ = DVOL/100 − 0.01; sale fee 3 bps per leg (max 12.5% of the premium), settlement 1.5 bps per leg at the day-30 close; daily mark-to-market with that day’s DVOL.',
     va80Rules:
@@ -871,6 +889,8 @@ const en: Messages = {
     researchHint: 'Evidence for these exact rules is weak or still being tested. Do not treat it as proven.',
     modelNote: (vol) =>
       `This model sizes its own position (target volatility ${vol}% per year, no leverage, long only), so leverage, stop loss and shorts do not apply.`,
+    modelNoteVolTarget:
+      'This model sets its own position size (0–100% long, no leverage, no shorts) with a fixed cost of 10 bps × weight change and funding always applied; global fee/slippage, leverage, stop loss and the funding switch do not apply. Daily only.',
     modelNoteStraddle:
       'This model sells options itself (ATM straddle, notional = equity, no leverage) with fixed option fees; global fee/slippage, leverage, stop loss and funding do not apply. It needs Deribit’s DVOL index, so BTCUSDT and ETHUSDT only, daily timeframe. Losses can be very large when price moves far.',
     modelNoteVa80:
@@ -962,6 +982,10 @@ const en: Messages = {
       'Wasserstein k-means regime (Horvath, Issa & Muguruza 2021)': {
         tag: 'Market regime',
         desc: 'Groups every last-35-day window into a "calm" or "turbulent" regime by the shape of its return distribution (k-means with the Wasserstein distance). Long in the calm regime, flat when turbulent. Long only, daily.',
+      },
+      'Vol targeting 12% long-only (Moreira & Muir 2017; Harvey et al. 2018)': {
+        tag: 'Position sizing',
+        desc: 'Always long, but the position size is adjusted daily to aim for about 12% volatility per year: smaller when the market is turbulent, at most 100% when calm. Long only, no leverage.',
       },
       'Short straddle bulanan (Black-Scholes, σ = DVOL)': {
         tag: 'Sell volatility',
@@ -1118,6 +1142,14 @@ const en: Messages = {
     bars: 'Bars',
     empty: 'Choose coins and press Run.',
     tfNote: (tf) => `Timeframe and period follow the loaded data (${tf}). Higher-timeframe data for MTF filters is rebuilt from the loaded candles.`,
+  },
+  volTarget: {
+    title: 'Vol targeting against buy & hold',
+    strategy: 'Vol targeting 12%',
+    bh: 'Buy & hold',
+    bhSameVol: 'Buy & hold, same volatility',
+    vol: 'Annual volatility',
+    note: 'Buy & hold at the same volatility = buy & hold returns scaled each day to this strategy’s volatility (no costs), a fair comparison for a strategy that holds less.',
   },
   straddle: {
     title: 'Short straddle statistics',

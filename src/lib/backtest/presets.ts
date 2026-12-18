@@ -2,6 +2,7 @@ import type { Condition, Operand, Setup } from './rules'
 import { ZARATTINI_LOOKBACKS } from './trendEnsemble'
 import { CARRY_CRASH_FIXED, FUNDING_CARRY_FIXED } from './carry'
 import { STRADDLE_FIXED } from './straddle'
+import { VOL_TARGET_FIXED } from './volTarget'
 import { VA80_FIXED } from './va80'
 import { WKMEANS_FIXED } from './wassersteinKMeans'
 
@@ -400,6 +401,20 @@ export const PRESETS: Setup[] = [
     preferredInterval: '1d',
     strictInterval: true,
     model: { kind: 'straddle', ...STRADDLE_FIXED },
+    indicators: [],
+    entryLong: none(),
+    exitLong: none(),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  {
+    // Moreira & Muir (2017); Harvey et al. (2018): scale a long position to a 12% annual volatility
+    // target from the last 30 daily returns, never above 100%. See volTarget.ts.
+    name: 'Vol targeting 12% long-only (Moreira & Muir 2017; Harvey et al. 2018)',
+    research: true,
+    preferredInterval: '1d',
+    strictInterval: true,
+    model: { kind: 'volTarget', ...VOL_TARGET_FIXED },
     indicators: [],
     entryLong: none(),
     exitLong: none(),
