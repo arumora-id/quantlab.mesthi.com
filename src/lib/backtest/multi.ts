@@ -142,7 +142,7 @@ export function computeMulti(r: MultiRequest, onProgress?: (done: number, total:
   return { rows, summary, portfolio, robustness }
 }
 
-function buildPortfolio(
+export function buildPortfolio(
   curves: EquityPoint[][],
   weighting: Weighting,
   capital: number,

@@ -139,6 +139,8 @@ const id = {
     maxWeight: 'Bobot maksimum (1 = tanpa leverage)',
     rebalanceBand: 'Rebalance jika bobot berubah >',
     mode: 'Mode',
+    pairsRules:
+      'Angka tetap: OLS log A = α + β·log B pada L bar terakhir; masuk saat |z| ≥ 2 jika p-value Engle-Granger < 0,05 dan half-life 1–HL_MAX bar; bobot A 1/(1+|β|), B |β|/(1+|β|); keluar saat z beku melewati 0, |z| ≥ 4, atau min(ceil(2·half-life), MAX_HOLD) bar. 1d: L 90, HL_MAX 30, MAX_HOLD 30. 1h: L 720, HL_MAX 72, MAX_HOLD 168.',
     volTargetRules:
       'Angka tetap: bobot di close t = min(0,12 / σ, 1), σ = deviasi standar (sampel) 30 log-return harian terakhir × √365; dipakai di open bar berikutnya, rebalance tiap bar; biaya 10 bps × |perubahan bobot|; funding atas bobot yang dipegang.',
     straddleRules:
@@ -211,6 +213,7 @@ const id = {
       target: 'take profit',
       liquidation: 'likuidasi',
       session: 'akhir sesi',
+      time: 'batas waktu',
       end: 'akhir data',
     } satisfies Record<ExitReason, string>,
   },
@@ -262,6 +265,8 @@ const id = {
     researchHint: 'Bukti untuk aturan persis ini masih lemah atau sedang diuji. Jangan anggap sudah terbukti.',
     modelNote: (vol: number) =>
       `Model ini mengatur ukuran posisinya sendiri (target volatilitas ${vol}% per tahun, tanpa leverage, hanya beli), jadi leverage, stop loss, dan short tidak dipakai.`,
+    modelNotePairs:
+      'Model ini memegang dua kaki sendiri (A dan B, total 1x, tanpa leverage) dengan biaya tetap 5 bps + slippage 2 bps per kaki per sisi dan funding di kedua kaki; fee/slippage, leverage, stop loss, dan toggle funding global tidak berlaku. Koin A = pair yang dimuat, koin B dipilih di panel "Koin B". Timeframe 1d atau 1h.',
     modelNoteVolTarget:
       'Model ini menentukan besar posisinya sendiri (0–100% long, tanpa leverage, tanpa short) dengan biaya tetap 10 bps × perubahan bobot dan funding selalu dihitung; fee/slippage, leverage, stop loss, dan toggle funding global tidak berlaku. Hanya 1 hari.',
     modelNoteStraddle:
@@ -355,6 +360,10 @@ const id = {
       'Wasserstein k-means regime (Horvath, Issa & Muguruza 2021)': {
         tag: 'Rezim pasar',
         desc: 'Mengelompokkan tiap 35 hari terakhir menjadi rezim "tenang" atau "bergejolak" berdasarkan bentuk sebaran return-nya (k-means dengan jarak Wasserstein). Beli saat rezim tenang, keluar saat bergejolak. Hanya beli, harian.',
+      },
+      'Pairs trading kointegrasi (Gatev et al. 2006; Fil & Kristoufek 2020)': {
+        tag: 'Dua koin',
+        desc: 'Cari dua koin yang harganya bergerak bersama. Saat selisihnya melebar jauh dari biasanya, beli yang murah dan short yang mahal, lalu keluar saat selisih kembali normal. Hanya kalau uji statistik (kointegrasi) lolos. Pilih koin kedua di panel "Koin B".',
       },
       'Vol targeting 12% long-only (Moreira & Muir 2017; Harvey et al. 2018)': {
         tag: 'Atur besar posisi',
@@ -515,6 +524,25 @@ const id = {
     bars: 'Bar',
     empty: 'Pilih koin lalu tekan Jalankan.',
     tfNote: (tf: string) => `Timeframe dan periode mengikuti data yang dimuat (${tf}). Data timeframe besar untuk filter MTF dibentuk ulang dari candle yang dimuat.`,
+  },
+  pairs: {
+    legTitle: 'Koin B (pasangan)',
+    legLabel: (a: string) => `Koin A = ${a} (data yang dimuat). Koin B:`,
+    legLoading: (b: string) => `Memuat data ${b}…`,
+    legFailed: (b: string) => `Data ${b} gagal dimuat; pilih koin lain.`,
+    legSame: 'Koin B harus berbeda dari koin A.',
+    title: 'Statistik pairs trading',
+    trades: 'Trade',
+    exitZero: 'Keluar: z kembali ke 0',
+    exitStop: 'Keluar: |z| ≥ 4',
+    exitTime: 'Keluar: batas waktu',
+    avgHold: 'Rata-rata lama pegang (bar)',
+    note: 'Uji Engle-Granger mengikuti statsmodels coint (ADF tanpa konstanta pada residual, lag dipilih AIC, p-value MacKinnon). Std spread = deviasi standar populasi. Half-life = −ln 2 / λ dari Δe = c + λ·e₋₁.',
+    portfolioName: 'Pairs trading kointegrasi — 7 pasangan (bobot sama)',
+    pair: 'Pasangan',
+    exits: 'Keluar 0 / stop / waktu',
+    needsTf: 'Pairs trading hanya untuk data 1d atau 1h. Muat salah satunya di panel data dulu.',
+    skipped: (list: string) => `Pasangan dilewati (data tidak tersedia): ${list}`,
   },
   volTarget: {
     title: 'Vol targeting dibanding buy & hold',
@@ -766,6 +794,8 @@ const en: Messages = {
     maxWeight: 'Max weight (1 = no leverage)',
     rebalanceBand: 'Rebalance when weight changes >',
     mode: 'Mode',
+    pairsRules:
+      'Fixed numbers: OLS log A = α + β·log B on the last L bars; enter at |z| >= 2 if the Engle-Granger p-value < 0.05 and the half-life is 1–HL_MAX bars; weights A 1/(1+|β|), B |β|/(1+|β|); exit when the frozen z crosses 0, |z| >= 4, or after min(ceil(2·half-life), MAX_HOLD) bars. 1d: L 90, HL_MAX 30, MAX_HOLD 30. 1h: L 720, HL_MAX 72, MAX_HOLD 168.',
     volTargetRules:
       'Fixed numbers: weight at close t = min(0.12 / σ, 1), σ = sample standard deviation of the last 30 daily log returns × √365; applied from the next open, rebalanced every bar; cost 10 bps × |weight change|; funding on the weight held.',
     straddleRules:
@@ -838,6 +868,7 @@ const en: Messages = {
       target: 'take profit',
       liquidation: 'liquidation',
       session: 'session end',
+      time: 'time limit',
       end: 'end of data',
     },
   },
@@ -889,6 +920,8 @@ const en: Messages = {
     researchHint: 'Evidence for these exact rules is weak or still being tested. Do not treat it as proven.',
     modelNote: (vol) =>
       `This model sizes its own position (target volatility ${vol}% per year, no leverage, long only), so leverage, stop loss and shorts do not apply.`,
+    modelNotePairs:
+      'This model holds two legs of its own (A and B, 1x in total, no leverage) with a fixed 5 bps fee + 2 bps slippage per leg per side and funding on both legs; global fee/slippage, leverage, stop loss and the funding switch do not apply. Coin A = the loaded pair, coin B is chosen in the "Coin B" panel. 1d or 1h timeframe.',
     modelNoteVolTarget:
       'This model sets its own position size (0–100% long, no leverage, no shorts) with a fixed cost of 10 bps × weight change and funding always applied; global fee/slippage, leverage, stop loss and the funding switch do not apply. Daily only.',
     modelNoteStraddle:
@@ -982,6 +1015,10 @@ const en: Messages = {
       'Wasserstein k-means regime (Horvath, Issa & Muguruza 2021)': {
         tag: 'Market regime',
         desc: 'Groups every last-35-day window into a "calm" or "turbulent" regime by the shape of its return distribution (k-means with the Wasserstein distance). Long in the calm regime, flat when turbulent. Long only, daily.',
+      },
+      'Pairs trading kointegrasi (Gatev et al. 2006; Fil & Kristoufek 2020)': {
+        tag: 'Two coins',
+        desc: 'Finds two coins whose prices move together. When the gap widens far beyond normal, buys the cheap one and shorts the expensive one, then exits when the gap returns to normal. Only when the statistical (cointegration) test passes. Choose the second coin in the "Coin B" panel.',
       },
       'Vol targeting 12% long-only (Moreira & Muir 2017; Harvey et al. 2018)': {
         tag: 'Position sizing',
@@ -1142,6 +1179,25 @@ const en: Messages = {
     bars: 'Bars',
     empty: 'Choose coins and press Run.',
     tfNote: (tf) => `Timeframe and period follow the loaded data (${tf}). Higher-timeframe data for MTF filters is rebuilt from the loaded candles.`,
+  },
+  pairs: {
+    legTitle: 'Coin B (pair)',
+    legLabel: (a) => `Coin A = ${a} (the loaded data). Coin B:`,
+    legLoading: (b) => `Loading ${b}…`,
+    legFailed: (b) => `${b} could not be loaded; choose another coin.`,
+    legSame: 'Coin B must differ from coin A.',
+    title: 'Pairs trading statistics',
+    trades: 'Trades',
+    exitZero: 'Exit: z back to 0',
+    exitStop: 'Exit: |z| >= 4',
+    exitTime: 'Exit: time limit',
+    avgHold: 'Average holding (bars)',
+    note: 'The Engle-Granger test follows statsmodels coint (ADF without a constant on the residuals, lag picked by AIC, MacKinnon p-value). Spread std = population standard deviation. Half-life = −ln 2 / λ from Δe = c + λ·e₋₁.',
+    portfolioName: 'Cointegration pairs trading — 7 pairs (equal weight)',
+    pair: 'Pair',
+    exits: 'Exits 0 / stop / time',
+    needsTf: 'Pairs trading is for 1d or 1h data only. Load one of them in the data panel first.',
+    skipped: (list) => `Pairs skipped (no data): ${list}`,
   },
   volTarget: {
     title: 'Vol targeting against buy & hold',

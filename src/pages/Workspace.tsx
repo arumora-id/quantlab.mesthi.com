@@ -8,6 +8,9 @@ import { Va80Stats } from '../components/Va80Stats'
 import { useFunding } from '../components/useFunding'
 import { useSpot } from '../components/useSpot'
 import { useDvol } from '../components/useDvol'
+import { usePairLeg } from '../components/usePairLeg'
+import { PairLegPanel } from '../components/PairLegPanel'
+import { PairsStats } from '../components/PairsStats'
 import { StraddleStats } from '../components/StraddleStats'
 import { VolTargetStats } from '../components/VolTargetStats'
 import { dvolCurrency } from '../lib/backtest/deribit'
@@ -28,7 +31,7 @@ import type { RunRequest, RunResult } from '../lib/backtest/compute'
 import { StatusBar } from '../components/StatusBar'
 import { useWorkerTask } from '../components/useWorkerTask'
 import { PRESETS } from '../lib/backtest/presets'
-import { needsDvol, needsSpot, type Setup } from '../lib/backtest/rules'
+import { needsDvol, needsSpot, pairSymbolB, type Setup } from '../lib/backtest/rules'
 import type { BacktestConfig, Candle } from '../lib/backtest/types'
 import { date } from '../lib/format'
 import { deleteSetup, loadSetups, saveSetup } from '../lib/setupsStore'
@@ -159,11 +162,19 @@ export default function Workspace() {
   const hasDvol = !!loaded && dvolCurrency(loaded.symbol) !== null
   const dvolWanted = daily && hasDvol && (needsDvol(dSetup) || view === 'compare')
   const dvol = useDvol(loaded?.symbol ?? null, candles, dvolWanted)
+  // coin B of a pairs setup (Compare runs the pairs preset with its own coin B)
+  const presetPairB = pairSymbolB(PRESETS.find((p) => p.model?.kind === 'pairs')!)
+  const legSymbol = pairSymbolB(dSetup) ?? (view === 'compare' ? presetPairB : null)
+  const legSame = !!legSymbol && legSymbol === loaded?.symbol
+  const pairLeg = usePairLeg(legSame ? null : legSymbol, loaded?.interval ?? null, loaded?.bars ?? 0, !!legSymbol && !!loaded)
+  // memoised: a fresh object every render would restart the backtest worker in a loop
+  const pairB = useMemo(() => (pairLeg.leg && legSymbol ? { ...pairLeg.leg, symbol: legSymbol } : undefined), [pairLeg.leg, legSymbol])
+  const waitLeg = !!pairSymbolB(dSetup) && pairLeg.loading
 
   // the backtest runs on a Web Worker: the page stays responsive and shows progress while it computes
   const runPayload = useMemo<RunRequest | null>(
     () =>
-      candles.length && !funding.loading && !(needsSpot(dSetup) && daily && spot.loading) && !(needsDvol(dSetup) && dvolWanted && dvol.loading)
+      candles.length && !funding.loading && !(needsSpot(dSetup) && daily && spot.loading) && !(needsDvol(dSetup) && dvolWanted && dvol.loading) && !waitLeg
         ? {
             candles,
             setup: dSetup,
@@ -175,9 +186,10 @@ export default function Workspace() {
             trials,
             spot: needsSpot(dSetup) ? spot.candles : undefined,
             dvol: needsDvol(dSetup) ? dvol.points : undefined,
+            pairB: pairSymbolB(dSetup) ? pairB : undefined,
           }
         : null,
-    [candles, dSetup, dConfig, oosStart, htf, funding.events, funding.loading, loaded?.interval, trials, spot.candles, spot.loading, daily, dvol.points, dvol.loading, dvolWanted],
+    [candles, dSetup, dConfig, oosStart, htf, funding.events, funding.loading, loaded?.interval, trials, spot.candles, spot.loading, daily, dvol.points, dvol.loading, dvolWanted, pairB, waitLeg],
   )
   const run = useWorkerTask<RunRequest, RunResult>('run', runPayload)
   const computed = run.result
@@ -302,6 +314,14 @@ export default function Workspace() {
           {statusText && view === 'backtest' && <StatusBar text={statusText} progress={statusProgress} />}
           {run.error && <div className="alert error" role="alert">{t.status.failed(run.error)}</div>}
           {funding.failed && view !== 'multi' && <div className="alert info">{t.status.fundingFailed}</div>}
+          {view === 'backtest' && setup.model?.kind === 'pairs' && loaded && (
+            <PairLegPanel
+              symbolA={loaded.symbol}
+              symbolB={setup.model.symbolB}
+              onPick={(symbolB) => setSetup((s) => (s.model?.kind === 'pairs' ? { ...s, model: { ...s.model, symbolB } } : s))}
+              status={legSame ? 'same' : pairLeg.loading ? 'loading' : pairLeg.failed ? 'failed' : 'ok'}
+            />
+          )}
           {view === 'backtest' && daily && needsDvol(dSetup) && !hasDvol && (
             <div className="alert info">{t.status.dvolMissing(loaded?.symbol ?? '')}</div>
           )}
@@ -321,6 +341,7 @@ export default function Workspace() {
               {computed.result.va80 && <Va80Stats r={computed.result} />}
               {computed.result.straddle && <StraddleStats r={computed.result} volMatchedBH={computed.robustness.stats.volMatchedBH} />}
               {shown.setup.model?.kind === 'volTarget' && <VolTargetStats r={computed.result} />}
+              {computed.result.pairs && <PairsStats r={computed.result} />}
               <RobustnessPanel
                 report={computed.robustness}
                 trials={trials}
@@ -400,6 +421,7 @@ export default function Workspace() {
               funding={funding.events}
               spot={spot.candles}
               dvol={dvol.points}
+              pairB={pairB}
               interval={loaded?.interval ?? null}
               onLoad={(s) => {
                 setSetup(structuredClone(s))

@@ -50,7 +50,7 @@ export interface BacktestConfig {
   includeFunding?: boolean
 }
 
-export type ExitReason = 'signal' | 'stop' | 'target' | 'liquidation' | 'session' | 'end'
+export type ExitReason = 'signal' | 'stop' | 'target' | 'liquidation' | 'session' | 'time' | 'end'
 
 export interface Trade {
   side: 1 | -1
@@ -100,4 +100,6 @@ export interface BacktestResult {
   va80?: { setups: number; confirmed: number }
   /** Monthly short straddle: settled cycles, monthly win rate, worst cycle, average premium. */
   straddle?: { cycles: number; winRate: number; worstCycle: number; avgPremium: number }
+  /** Pairs trading: exits by reason, average holding (bars), bars where both legs were evaluated. */
+  pairs?: { trades: number; exits: Record<'zero' | 'stop' | 'time' | 'end', number>; avgHold: number; evaluated: number }
 }

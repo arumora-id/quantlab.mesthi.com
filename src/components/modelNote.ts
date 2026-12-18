@@ -11,5 +11,6 @@ export function modelNote(t: Messages, model: SetupModel) {
   if (model.kind === 'va80') return t.simple.modelNoteVa80
   if (model.kind === 'straddle') return t.simple.modelNoteStraddle
   if (model.kind === 'volTarget') return t.simple.modelNoteVolTarget
+  if (model.kind === 'pairs') return t.simple.modelNotePairs
   return t.simple.modelNote(model.targetVol)
 }

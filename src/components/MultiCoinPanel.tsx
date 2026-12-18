@@ -1,15 +1,19 @@
 import { useMemo, useRef, useState } from 'react'
 import { useI18n } from '../i18n/context'
-import { fetchFuturesKlines, fetchTopByVolume, type Interval } from '../lib/backtest/binanceFutures'
+import { fetchTopByVolume, type Interval } from '../lib/backtest/binanceFutures'
 import type { MultiCoinData, MultiRequest, MultiResult, Weighting } from '../lib/backtest/multi'
 import { needsDvol, needsFunding, needsSpot, type Setup } from '../lib/backtest/rules'
 import type { XsRequest, XsResult, XsVariant } from '../lib/backtest/xsMomentum'
-import type { BacktestConfig, Candle } from '../lib/backtest/types'
+import { PAIR_LIST, type PairsPortfolioRequest, type PairsPortfolioResult } from '../lib/backtest/pairsPortfolio'
+import type { Candle } from '../lib/backtest/types'
+import type { FundingEvent } from '../lib/backtest/funding'
+import type { BacktestConfig } from '../lib/backtest/types'
 import { day, fixed, pct, plainPct, tone } from '../lib/format'
 import { EquityChart } from './charts'
 import { RobustnessPanel } from './RobustnessPanel'
 import { StatusBar } from './StatusBar'
 import { loadFunding } from './useFunding'
+import { loadKlines } from './loaders'
 import { loadSpotDaily } from './useSpot'
 import { loadDvol } from './useDvol'
 import { useWorkerTask } from './useWorkerTask'
@@ -17,22 +21,11 @@ import { useWorkerTask } from './useWorkerTask'
 const TOP_OPTIONS = [0, 10, 20, 30, 50]
 /** Select value of the cross-coin momentum portfolio (not a per-coin setup). */
 const XS_ID = '__xsmom'
+/** Select value of the fixed 7-pair cointegration portfolio. */
+const PAIRS_ID = '__pairs'
 const CONCURRENCY = 3
 /** Total candles across coins held in memory and sent to the worker. */
 const MAX_TOTAL_BARS = 1_500_000
-
-/** Session cache of klines per symbol/timeframe/length (requests are the expensive part). */
-const klineCache = new Map<string, Promise<Candle[]>>()
-function loadKlines(symbol: string, interval: Interval, bars: number) {
-  const key = `${symbol}|${interval}|${bars}`
-  let p = klineCache.get(key)
-  if (!p) {
-    p = fetchFuturesKlines(symbol, interval, bars)
-    klineCache.set(key, p)
-    p.catch(() => klineCache.delete(key))
-  }
-  return p
-}
 
 /** Runs `fn` over `items` with at most `limit` in flight; stops starting new ones when `cancelled()`. */
 async function pool<T>(items: T[], limit: number, fn: (x: T, i: number) => Promise<void>, cancelled: () => boolean) {
@@ -72,6 +65,9 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
   const choices = useMemo(() => [setup, ...presets.filter((p) => p.name !== setup.name), ...saved.filter((p) => p.name !== setup.name)], [setup, presets, saved])
   const [setupName, setSetupName] = useState(setup.name)
   const isXs = setupName === XS_ID
+  const isPairs = setupName === PAIRS_ID
+  const pairsBlocked = isPairs && interval !== '1d' && interval !== '1h'
+  const [pairsData, setPairsData] = useState<{ data: PairsPortfolioRequest['data']; key: string } | null>(null)
   const chosen = choices.find((s) => s.name === setupName) ?? setup
   const [top, setTop] = useState(20)
   const [variant, setVariant] = useState<XsVariant>('longOnly')
@@ -89,12 +85,45 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
   const [failed, setFailed] = useState<string[]>([])
   const runId = useRef(0)
 
+  const startPairs = async (id: number, cancelled: () => boolean) => {
+    const symbols = [...new Set(PAIR_LIST.flat())]
+    const data: Record<string, { candles: Candle[]; funding?: FundingEvent[] }> = {}
+    const bad: string[] = []
+    let done = 0
+    setLoading({ done: 0, total: symbols.length, symbol: symbols[0] })
+    await pool(
+      symbols,
+      CONCURRENCY,
+      async (symbol) => {
+        try {
+          const candles = await loadKlines(symbol, interval, bars)
+          if (candles.length < 50) throw new Error('too few bars')
+          const step = candles[1].time - candles[0].time
+          const funding = await loadFunding(symbol, candles[0].time, candles[candles.length - 1].time + step).catch(() => undefined)
+          data[symbol] = { candles, funding }
+        } catch {
+          bad.push(symbol)
+        }
+        done++
+        if (!cancelled()) setLoading({ done, total: symbols.length, symbol })
+      },
+      cancelled,
+    )
+    if (cancelled() || runId.current !== id) return
+    setFailed(bad)
+    setPairsData({ data, key: `${interval}|${bars}` })
+  }
+
   const start = async () => {
     const id = ++runId.current
     const cancelled = () => runId.current !== id
     setError(null)
     setFailed([])
     try {
+      if (isPairs) {
+        await startPairs(id, cancelled)
+        return
+      }
       const listed = top > 0 ? await fetchTopByVolume(top) : []
       const symbols = [...new Set([...listed, ...manual.split(/[\s,;]+/).map(normalize).filter(Boolean)])]
       if (!symbols.length) return
@@ -147,16 +176,24 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
 
   const fits = !!data && data.coins.length > 0 && data.needsKey === needsKey
   const payload = useMemo<MultiRequest | null>(
-    () => (data && fits && !isXs ? { coins: data.coins, setup: chosen, config, oosPct, weighting, interval: data.interval, trials } : null),
-    [data, fits, isXs, chosen, config, oosPct, weighting, trials],
+    () => (data && fits && !isXs && !isPairs ? { coins: data.coins, setup: chosen, config, oosPct, weighting, interval: data.interval, trials } : null),
+    [data, fits, isXs, isPairs, chosen, config, oosPct, weighting, trials],
   )
   const xsPayload = useMemo<XsRequest | null>(
     () => (data && fits && isXs && data.interval === '1d' ? { coins: data.coins, config, oosPct, trials } : null),
     [data, fits, isXs, config, oosPct, trials],
   )
+  const pairsPayload = useMemo<PairsPortfolioRequest | null>(() => {
+    const preset = presets.find((p) => p.model?.kind === 'pairs')
+    return isPairs && pairsData && preset && pairsData.key === `${interval}|${bars}`
+      ? { data: pairsData.data, pairs: PAIR_LIST, setup: preset, config, oosPct, trials }
+      : null
+  }, [isPairs, pairsData, presets, interval, bars, config, oosPct, trials])
+  const pairsTask = useWorkerTask<PairsPortfolioRequest, PairsPortfolioResult>('pairs', pairsPayload)
+  const pairsRes = isPairs ? pairsTask.result : null
   const task = useWorkerTask<MultiRequest, MultiResult>('multi', payload)
   const xs = useWorkerTask<XsRequest, XsResult>('xsmom', xsPayload)
-  const res = !isXs && fits ? task.result : null
+  const res = !isXs && !isPairs && fits ? task.result : null
   const xsRes = isXs && fits ? xs.result : null
   const xsPort = xsRes ? xsRes[variant] : null
   const sum = res?.summary
@@ -190,6 +227,7 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
               </optgroup>
               <optgroup label={t.xs.portfolioGroup}>
                 <option value={XS_ID}>{t.xs.name}</option>
+                <option value={PAIRS_ID}>{t.pairs.portfolioName}</option>
               </optgroup>
             </select>
           </label>
@@ -230,7 +268,7 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
                 {m.cancel}
               </button>
             ) : (
-              <button type="button" className="btn btn-primary" onClick={start} disabled={task.busy || xs.busy || xsBlocked}>
+              <button type="button" className="btn btn-primary" onClick={start} disabled={task.busy || xs.busy || pairsTask.busy || xsBlocked || pairsBlocked}>
                 {m.run}
               </button>
             )}
@@ -242,6 +280,11 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
         {isXs && <small className="muted">{t.xs.rules}</small>}
         {isXs && <p className="alert warn-box" style={{ margin: 0 }}>{t.xs.survivorship}</p>}
         {xsBlocked && <p className="alert info" style={{ margin: 0 }}>{t.xs.needsDaily}</p>}
+        {isPairs && <small className="muted">{t.setup.pairsRules} {PAIR_LIST.map(([a, b]) => `${a.replace('USDT', '')}/${b.replace('USDT', '')}`).join(', ')}.</small>}
+        {pairsBlocked && <p className="alert info" style={{ margin: 0 }}>{t.pairs.needsTf}</p>}
+        {pairsTask.busy && !loading && <StatusBar text={t.status.multi(pairsTask.progress?.done ?? 0, PAIR_LIST.length)} progress={(pairsTask.progress?.done ?? 0) / PAIR_LIST.length} />}
+        {pairsTask.error && <div className="alert error" role="alert">{t.status.failed(pairsTask.error)}</div>}
+        {pairsRes && pairsRes.skipped.length > 0 && <p className="alert info" style={{ margin: 0 }}>{t.pairs.skipped(pairsRes.skipped.join(', '))}</p>}
         {xs.busy && !loading && <StatusBar text={t.xs.computing} progress={null} />}
         {xs.error && <div className="alert error" role="alert">{t.status.failed(xs.error)}</div>}
         {task.busy && !loading && (
@@ -253,8 +296,71 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
         {error && <div className="alert error" role="alert">{error}</div>}
         {task.error && <div className="alert error" role="alert">{t.status.failed(task.error)}</div>}
         {failed.length > 0 && <p className="alert info" style={{ margin: 0 }}>{m.failedCoins(failed.join(', '))}</p>}
-        {!res && !xsRes && !loading && !task.busy && !xs.busy && <p className="empty">{m.empty}</p>}
+        {!res && !xsRes && !pairsRes && !loading && !task.busy && !xs.busy && !pairsTask.busy && <p className="empty">{m.empty}</p>}
       </section>
+
+      {pairsRes && (
+        <div className={`results${pairsTask.busy ? ' stale' : ''}`} aria-busy={pairsTask.busy}>
+          <RobustnessPanel report={pairsRes.robustness} trials={trials} onTrials={onTrials} idSuffix="-pairs" />
+          {pairsRes.portfolio && (
+            <section className="card chart-card" aria-labelledby="pairs-port">
+              <div className="panel-head">
+                <h2 id="pairs-port">
+                  {t.pairs.portfolioName} · {pct(pairsRes.portfolio.metrics.totalReturn)} · Sharpe {fixed(pairsRes.portfolio.metrics.sharpe)} · DD{' '}
+                  {plainPct(pairsRes.portfolio.metrics.maxDrawdown)}
+                  {pairsRes.portfolio.oos ? ` · OOS ${pct(pairsRes.portfolio.oos.totalReturn)}` : ''}
+                </h2>
+              </div>
+              <small className="muted">{m.portfolioNote}</small>
+              <EquityChart equity={pairsRes.portfolio.equity} />
+            </section>
+          )}
+          <section className="card chart-card" aria-labelledby="pairs-rows">
+            <div className="panel-head">
+              <h2 id="pairs-rows">{m.perCoin}</h2>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">{t.pairs.pair}</th>
+                    <th scope="col">{t.compare.ret}</th>
+                    {oosPct > 0 && <th scope="col">{t.compare.oos}</th>}
+                    <th scope="col">{t.compare.sharpe}</th>
+                    <th scope="col">{t.compare.dd}</th>
+                    <th scope="col">{t.compare.trades}</th>
+                    <th scope="col">{t.compare.win}</th>
+                    <th scope="col">{t.pairs.exits}</th>
+                    <th scope="col">{t.metrics.funding}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pairsRes.rows.map((r) => (
+                    <tr key={r.pair}>
+                      <td>{r.pair}</td>
+                      <td className={`num ${tone(r.full.totalReturn)}`}>{pct(r.full.totalReturn)}</td>
+                      {oosPct > 0 && <td className={`num ${tone(r.oos?.totalReturn ?? 0)}`}>{r.oos ? pct(r.oos.totalReturn) : '—'}</td>}
+                      <td className="num">{fixed(r.full.sharpe)}</td>
+                      <td className="num down">{plainPct(r.full.maxDrawdown)}</td>
+                      <td className="num">
+                        {r.full.trades}{' '}
+                        {r.full.trades < 30 && (
+                          <span className="badge warn" title={t.compare.fewTradesHint}>
+                            {t.compare.fewTrades}
+                          </span>
+                        )}
+                      </td>
+                      <td className="num">{plainPct(r.full.winRate)}</td>
+                      <td className="num">{r.exits ? `${r.exits.exits.zero} / ${r.exits.exits.stop} / ${r.exits.exits.time}` : '—'}</td>
+                      <td className={`num ${tone(r.full.fundingNet)}`}>{fixed(r.full.fundingNet)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
 
       {xsRes && xsPort && (
         <div className={`results${xs.busy ? ' stale' : ''}`} aria-busy={xs.busy}>

@@ -20,6 +20,7 @@ export const INTERVAL_SECONDS: Record<Interval, number> = {
  */
 export function intervalMismatch(setup: Setup, interval: Interval | null | undefined): { needs: Interval; have: Interval } | null {
   const pref = setup.preferredInterval
+  if (setup.allowedIntervals && interval) return setup.allowedIntervals.includes(interval) ? null : { needs: pref ?? setup.allowedIntervals[0], have: interval }
   if (!pref || !interval || pref === interval) return null
   if (setup.strictInterval) return { needs: pref, have: interval }
   return INTERVAL_SECONDS[interval] > 4 * INTERVAL_SECONDS[pref] ? { needs: pref, have: interval } : null

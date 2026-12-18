@@ -10,6 +10,7 @@ import { runVa80Backtest } from './va80'
 import type { DvolPoint } from './deribit'
 import { runStraddleBacktest } from './straddle'
 import { runVolTargetBacktest } from './volTarget'
+import { pairsParamsFor, runPairsBacktest, type PairLeg } from './pairs'
 import { trendEnsembleWeights } from './trendEnsemble'
 import { wkMeansWeights, type WKMeansParams } from './wassersteinKMeans'
 import type { HtfData } from './timeframe'
@@ -44,8 +45,16 @@ export function runSetup(
   spot?: Candle[],
   /** Deribit DVOL closes (BTC / ETH), aligned by UTC day; only the short straddle uses them. */
   dvol?: DvolPoint[],
+  /** Second coin of a pairs setup (candles on the same timeframe + its funding). */
+  pairB?: PairLeg,
 ): BacktestResult {
   const daily = candles.length > 1 && baseSeconds(candles) === 86_400
+  if (setup.model?.kind === 'pairs') {
+    // fixed costs (5 bps + 2 bps per leg per side) and funding on both legs; grossConfig removes them
+    const costFree = config.feeBps === 0 && config.slippageBps === 0 && config.includeFunding === false
+    const p = pairsParamsFor(candles, setup.model.daily, setup.model.hourly)
+    return runPairsBacktest(candles, pairB, funding, p, config.initialCapital, startIndex, costFree)
+  }
   if (setup.model?.kind === 'volTarget') {
     // fixed daily specification with its own cost (10 bps × |weight change|) and funding always on;
     // grossConfig (no fee, no slippage) removes both, for the cost-impact check

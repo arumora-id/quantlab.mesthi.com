@@ -3,6 +3,7 @@ import { ZARATTINI_LOOKBACKS } from './trendEnsemble'
 import { CARRY_CRASH_FIXED, FUNDING_CARRY_FIXED } from './carry'
 import { STRADDLE_FIXED } from './straddle'
 import { VOL_TARGET_FIXED } from './volTarget'
+import { PAIRS_1D, PAIRS_1H } from './pairs'
 import { VA80_FIXED } from './va80'
 import { WKMEANS_FIXED } from './wassersteinKMeans'
 
@@ -415,6 +416,20 @@ export const PRESETS: Setup[] = [
     preferredInterval: '1d',
     strictInterval: true,
     model: { kind: 'volTarget', ...VOL_TARGET_FIXED },
+    indicators: [],
+    entryLong: none(),
+    exitLong: none(),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  {
+    // Gatev, Goetzmann & Rouwenhorst (2006); Fil & Kristoufek (2020): Engle-Granger cointegration
+    // pairs on log prices, z-score entries at ±2. Coin A = the loaded pair, coin B chosen here.
+    name: 'Pairs trading kointegrasi (Gatev et al. 2006; Fil & Kristoufek 2020)',
+    research: true,
+    preferredInterval: '1d',
+    allowedIntervals: ['1d', '1h'],
+    model: { kind: 'pairs', symbolB: 'BTCUSDT', daily: { ...PAIRS_1D }, hourly: { ...PAIRS_1H } },
     indicators: [],
     entryLong: none(),
     exitLong: none(),

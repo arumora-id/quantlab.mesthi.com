@@ -6,6 +6,7 @@ import type { FibSniperParams } from './fibSniper'
 import type { TrendEnsembleParams } from './trendEnsemble'
 import type { CarryCrashParams, FundingCarryParams } from './carry'
 import type { StraddleParams } from './straddle'
+import type { PairsParams } from './pairs'
 import type { VolTargetParams } from './volTarget'
 import type { Va80Params } from './va80'
 import type { WKMeansParams } from './wassersteinKMeans'
@@ -49,6 +50,7 @@ export type SetupModel =
   | ({ kind: 'va80' } & Va80Params)
   | ({ kind: 'straddle' } & StraddleParams)
   | ({ kind: 'volTarget' } & VolTargetParams)
+  | { kind: 'pairs'; symbolB: string; daily: PairsParams; hourly: PairsParams }
 
 export interface Setup {
   name: string
@@ -65,6 +67,8 @@ export interface Setup {
   strictInterval?: boolean
   /** History (days) to load when the setup is picked, e.g. the longest period for intraday models. */
   preferredDays?: number
+  /** The only timeframes where the setup is defined (others are N/A). */
+  allowedIntervals?: Interval[]
   /** Shown with a "research" badge: evidence for the exact rules is weak or still being tested. */
   research?: boolean
 }
@@ -180,4 +184,6 @@ export const needsFunding = (s: Setup) => s.model?.kind === 'fundingCarry' || s.
 /** Setups that also trade the spot market of the same symbol. */
 /** Setups priced with Deribit's DVOL index (BTC and ETH only). */
 export const needsDvol = (s: Setup) => s.model?.kind === 'straddle'
+/** Pairs trading: the second coin (B) of the pair, when the setup is a pair. */
+export const pairSymbolB = (s: Setup) => (s.model?.kind === 'pairs' ? s.model.symbolB : null)
 export const needsSpot = (s: Setup) => s.model?.kind === 'fundingCarry' || s.model?.kind === 'carryCrash'
