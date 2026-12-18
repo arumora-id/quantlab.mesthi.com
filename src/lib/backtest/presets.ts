@@ -1,6 +1,7 @@
 import type { Condition, Operand, Setup } from './rules'
 import { ZARATTINI_LOOKBACKS } from './trendEnsemble'
 import { CARRY_CRASH_FIXED, FUNDING_CARRY_FIXED } from './carry'
+import { STRADDLE_FIXED } from './straddle'
 import { VA80_FIXED } from './va80'
 import { WKMEANS_FIXED } from './wassersteinKMeans'
 
@@ -385,6 +386,20 @@ export const PRESETS: Setup[] = [
     // the longest history the app loads at 30m (Binance perps start in 2019)
     preferredDays: 2920,
     model: { kind: 'va80', ...VA80_FIXED },
+    indicators: [],
+    entryLong: none(),
+    exitLong: none(),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  {
+    // Short volatility: sell a 30-day ATM straddle every 30 days at Black-Scholes prices with σ from
+    // Deribit's DVOL index (minus 1 vol point). BTCUSDT / ETHUSDT daily only. See straddle.ts.
+    name: 'Short straddle bulanan (Black-Scholes, σ = DVOL)',
+    research: true,
+    preferredInterval: '1d',
+    strictInterval: true,
+    model: { kind: 'straddle', ...STRADDLE_FIXED },
     indicators: [],
     entryLong: none(),
     exitLong: none(),

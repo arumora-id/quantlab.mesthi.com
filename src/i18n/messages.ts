@@ -81,6 +81,8 @@ const id = {
     failed: (msg: string) => `Perhitungan gagal: ${msg}`,
     funding: 'Memuat funding rate…',
     fundingFailed: 'Funding rate gagal dimuat; hasil ini dihitung tanpa funding.',
+    dvolMissing: (symbol: string) => `Indeks DVOL hanya ada untuk BTC dan ETH, jadi short straddle tidak bisa diuji di ${symbol}.`,
+    dvolFailed: 'Data DVOL Deribit gagal dimuat, jadi short straddle tidak bisa diuji sekarang.',
     spotFailed: (symbol: string) => `Data spot ${symbol} tidak tersedia (tidak ada pasar spot atau gagal dimuat), jadi preset carry delta-netral tidak bisa diuji di koin ini.`,
     multiData: (done: number, total: number, symbol: string) => `Memuat data koin ${done} / ${total} (${symbol})…`,
     multi: (done: number, total: number) => `Menghitung ${done} / ${total} koin…`,
@@ -137,6 +139,8 @@ const id = {
     maxWeight: 'Bobot maksimum (1 = tanpa leverage)',
     rebalanceBand: 'Rebalance jika bobot berubah >',
     mode: 'Mode',
+    straddleRules:
+      'Angka tetap: tiap 30 hari jual 1 call + 1 put ATM (K = close, T = 30/365, r = 0), notional = ekuitas; harga Black-Scholes dengan σ = DVOL/100 − 0,01; fee jual 3 bps per kaki (maks. 12,5% premi), settlement 1,5 bps per kaki di close hari ke-30; mark-to-market harian dengan DVOL hari itu.',
     va80Rules:
       'Angka tetap: sesi = hari UTC (48 bar 30m); profil volume hari sebelumnya 100 bin, value area 70%; setup = bar pertama buka di luar value area; konfirmasi = dua close 30m berturut-turut di dalamnya; target = tepi seberang, stop = ekstrem sesi sebelum masuk, tutup di akhir hari.',
     fundingCarryRules:
@@ -256,6 +260,8 @@ const id = {
     researchHint: 'Bukti untuk aturan persis ini masih lemah atau sedang diuji. Jangan anggap sudah terbukti.',
     modelNote: (vol: number) =>
       `Model ini mengatur ukuran posisinya sendiri (target volatilitas ${vol}% per tahun, tanpa leverage, hanya beli), jadi leverage, stop loss, dan short tidak dipakai.`,
+    modelNoteStraddle:
+      'Model ini menjual opsi sendiri (straddle ATM, notional = ekuitas, tanpa leverage) dengan fee opsi tetap; fee/slippage, leverage, stop loss, dan funding global tidak berlaku. Butuh indeks DVOL Deribit, jadi hanya BTCUSDT dan ETHUSDT, timeframe 1 hari. Kerugian bisa sangat besar saat harga bergerak jauh.',
     modelNoteVa80:
       'Model ini menentukan entry, stop, target, dan ukurannya sendiri (1x, long dan short, maksimal 1 trade per hari, tutup di akhir hari UTC), jadi leverage dan stop loss global tidak berlaku. Hanya timeframe 30 menit.',
     modelNoteCarry:
@@ -345,6 +351,10 @@ const id = {
       'Wasserstein k-means regime (Horvath, Issa & Muguruza 2021)': {
         tag: 'Rezim pasar',
         desc: 'Mengelompokkan tiap 35 hari terakhir menjadi rezim "tenang" atau "bergejolak" berdasarkan bentuk sebaran return-nya (k-means dengan jarak Wasserstein). Beli saat rezim tenang, keluar saat bergejolak. Hanya beli, harian.',
+      },
+      'Short straddle bulanan (Black-Scholes, σ = DVOL)': {
+        tag: 'Jual volatilitas',
+        desc: 'Tiap 30 hari menjual call dan put di harga sekarang, dibayar premi di depan. Untung kalau harga tidak bergerak jauh dalam sebulan, rugi besar kalau bergerak jauh ke arah mana pun. Harga opsi dari model Black-Scholes dengan volatilitas indeks DVOL Deribit. Hanya BTC dan ETH.',
       },
       'Value area 80% rule (Dalton, Mind Over Markets)': {
         tag: 'Profil volume',
@@ -497,6 +507,17 @@ const id = {
     bars: 'Bar',
     empty: 'Pilih koin lalu tekan Jalankan.',
     tfNote: (tf: string) => `Timeframe dan periode mengikuti data yang dimuat (${tf}). Data timeframe besar untuk filter MTF dibentuk ulang dari candle yang dimuat.`,
+  },
+  straddle: {
+    title: 'Statistik short straddle',
+    cycles: 'Siklus 30 hari selesai',
+    winRate: 'Win rate bulanan',
+    worstCycle: 'Rugi terbesar satu siklus',
+    avgPremium: 'Rata-rata premi / notional',
+    vsTitle: 'Dibanding buy & hold',
+    strategy: 'Short straddle',
+    volMatched: (r: string) => `Buy & hold dengan volatilitas yang sama: ${r}.`,
+    note: 'Harga opsi dari Black-Scholes, bukan harga pasar Deribit; volatility smile, spread bid/ask, dan margin tidak dimodelkan. Mark-to-market memakai DVOL hari itu tanpa potongan, jadi ekuitas turun sedikit di hari jual.',
   },
   va80: {
     title: 'Statistik 80% rule',
@@ -671,6 +692,8 @@ const en: Messages = {
     failed: (msg) => `Calculation failed: ${msg}`,
     funding: 'Loading funding rates…',
     fundingFailed: 'Funding rates could not be loaded; this result excludes funding.',
+    dvolMissing: (symbol) => `The DVOL index exists only for BTC and ETH, so the short straddle cannot be tested on ${symbol}.`,
+    dvolFailed: 'Deribit DVOL data could not be loaded, so the short straddle cannot be tested right now.',
     spotFailed: (symbol) => `Spot data for ${symbol} is not available (no spot market, or it failed to load), so the delta-neutral carry presets cannot be tested on this coin.`,
     multiData: (done, total, symbol) => `Loading coin data ${done} / ${total} (${symbol})…`,
     multi: (done, total) => `Computing ${done} / ${total} coins…`,
@@ -727,6 +750,8 @@ const en: Messages = {
     maxWeight: 'Max weight (1 = no leverage)',
     rebalanceBand: 'Rebalance when weight changes >',
     mode: 'Mode',
+    straddleRules:
+      'Fixed numbers: every 30 days sell 1 ATM call + 1 ATM put (K = close, T = 30/365, r = 0), notional = equity; Black-Scholes price with σ = DVOL/100 − 0.01; sale fee 3 bps per leg (max 12.5% of the premium), settlement 1.5 bps per leg at the day-30 close; daily mark-to-market with that day’s DVOL.',
     va80Rules:
       'Fixed numbers: session = UTC day (48 bars of 30m); previous session’s volume profile in 100 bins, 70% value area; setup = first bar opens outside it; confirmation = two consecutive 30m closes inside; target = opposite edge, stop = session extreme before entry, flat at the end of the day.',
     fundingCarryRules:
@@ -846,6 +871,8 @@ const en: Messages = {
     researchHint: 'Evidence for these exact rules is weak or still being tested. Do not treat it as proven.',
     modelNote: (vol) =>
       `This model sizes its own position (target volatility ${vol}% per year, no leverage, long only), so leverage, stop loss and shorts do not apply.`,
+    modelNoteStraddle:
+      'This model sells options itself (ATM straddle, notional = equity, no leverage) with fixed option fees; global fee/slippage, leverage, stop loss and funding do not apply. It needs Deribit’s DVOL index, so BTCUSDT and ETHUSDT only, daily timeframe. Losses can be very large when price moves far.',
     modelNoteVa80:
       'This model sets its own entry, stop, target and size (1x, long and short, at most one trade a day, flat at the end of the UTC day), so global leverage and stop loss do not apply. 30-minute timeframe only.',
     modelNoteCarry:
@@ -935,6 +962,10 @@ const en: Messages = {
       'Wasserstein k-means regime (Horvath, Issa & Muguruza 2021)': {
         tag: 'Market regime',
         desc: 'Groups every last-35-day window into a "calm" or "turbulent" regime by the shape of its return distribution (k-means with the Wasserstein distance). Long in the calm regime, flat when turbulent. Long only, daily.',
+      },
+      'Short straddle bulanan (Black-Scholes, σ = DVOL)': {
+        tag: 'Sell volatility',
+        desc: 'Every 30 days sells a call and a put at the current price and collects the premium up front. Profits when price does not move far within the month, loses heavily when it moves far either way. Option prices from Black-Scholes with Deribit’s DVOL volatility index. BTC and ETH only.',
       },
       'Value area 80% rule (Dalton, Mind Over Markets)': {
         tag: 'Volume profile',
@@ -1087,6 +1118,17 @@ const en: Messages = {
     bars: 'Bars',
     empty: 'Choose coins and press Run.',
     tfNote: (tf) => `Timeframe and period follow the loaded data (${tf}). Higher-timeframe data for MTF filters is rebuilt from the loaded candles.`,
+  },
+  straddle: {
+    title: 'Short straddle statistics',
+    cycles: 'Completed 30-day cycles',
+    winRate: 'Monthly win rate',
+    worstCycle: 'Worst single cycle',
+    avgPremium: 'Average premium / notional',
+    vsTitle: 'Against buy & hold',
+    strategy: 'Short straddle',
+    volMatched: (r) => `Buy & hold at the same volatility: ${r}.`,
+    note: 'Option prices come from Black-Scholes, not Deribit’s market prices; the volatility smile, bid/ask spreads and margin are not modelled. Marking uses that day’s DVOL without the discount, so equity dips slightly on each sale day.',
   },
   va80: {
     title: '80% rule statistics',

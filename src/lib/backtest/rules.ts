@@ -5,6 +5,7 @@ import type { FabioParams } from './fabioProxy'
 import type { FibSniperParams } from './fibSniper'
 import type { TrendEnsembleParams } from './trendEnsemble'
 import type { CarryCrashParams, FundingCarryParams } from './carry'
+import type { StraddleParams } from './straddle'
 import type { Va80Params } from './va80'
 import type { WKMeansParams } from './wassersteinKMeans'
 import type { Candle, Position, Strategy } from './types'
@@ -45,6 +46,7 @@ export type SetupModel =
   | ({ kind: 'fundingCarry' } & FundingCarryParams)
   | ({ kind: 'carryCrash' } & CarryCrashParams)
   | ({ kind: 'va80' } & Va80Params)
+  | ({ kind: 'straddle' } & StraddleParams)
 
 export interface Setup {
   name: string
@@ -174,4 +176,6 @@ export function setupToStrategy(setup: Setup, htf?: HtfData): Strategy {
 /** Setups whose signals read funding prints (loaded even when funding costs are switched off). */
 export const needsFunding = (s: Setup) => s.model?.kind === 'fundingCarry' || s.model?.kind === 'carryCrash'
 /** Setups that also trade the spot market of the same symbol. */
+/** Setups priced with Deribit's DVOL index (BTC and ETH only). */
+export const needsDvol = (s: Setup) => s.model?.kind === 'straddle'
 export const needsSpot = (s: Setup) => s.model?.kind === 'fundingCarry' || s.model?.kind === 'carryCrash'

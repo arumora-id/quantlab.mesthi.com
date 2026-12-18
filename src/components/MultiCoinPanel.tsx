@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useI18n } from '../i18n/context'
 import { fetchFuturesKlines, fetchTopByVolume, type Interval } from '../lib/backtest/binanceFutures'
 import type { MultiCoinData, MultiRequest, MultiResult, Weighting } from '../lib/backtest/multi'
-import { needsFunding, needsSpot, type Setup } from '../lib/backtest/rules'
+import { needsDvol, needsFunding, needsSpot, type Setup } from '../lib/backtest/rules'
 import type { XsRequest, XsResult, XsVariant } from '../lib/backtest/xsMomentum'
 import type { BacktestConfig, Candle } from '../lib/backtest/types'
 import { day, fixed, pct, plainPct, tone } from '../lib/format'
@@ -11,6 +11,7 @@ import { RobustnessPanel } from './RobustnessPanel'
 import { StatusBar } from './StatusBar'
 import { loadFunding } from './useFunding'
 import { loadSpotDaily } from './useSpot'
+import { loadDvol } from './useDvol'
 import { useWorkerTask } from './useWorkerTask'
 
 const TOP_OPTIONS = [0, 10, 20, 30, 50]
@@ -76,8 +77,9 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
   const [variant, setVariant] = useState<XsVariant>('longOnly')
   // what the loaded data was fetched for: another choice may need spot or funding it lacks
   const wantSpot = !isXs && needsSpot(chosen)
+  const wantDvol = !isXs && needsDvol(chosen)
   const wantFunding = config.includeFunding !== false || (!isXs && needsFunding(chosen))
-  const needsKey = `${isXs}|${wantSpot}|${wantFunding}`
+  const needsKey = `${isXs}|${wantSpot}|${wantFunding}|${wantDvol}`
   const xsBlocked = isXs && interval !== '1d'
   const [manual, setManual] = useState(currentSymbol)
   const [weighting, setWeighting] = useState<Weighting>(chosen.model?.kind === 'trendEnsemble' ? 'vol' : 'equal')
@@ -118,7 +120,9 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
             }
             // no spot market (e.g. 1000PEPEUSDT): the coin cannot be tested and is listed as skipped
             const spot = wantSpot ? await loadSpotDaily(symbol, bars) : undefined
-            coins[i] = { symbol, candles, funding, spot }
+            // DVOL exists for BTC and ETH only: other coins are listed as skipped
+            const dvol = wantDvol ? await loadDvol(symbol, candles[0].time, candles[candles.length - 1].time + 86_400) : undefined
+            coins[i] = { symbol, candles, funding, spot, dvol }
           } catch {
             bad.push(symbol)
           }

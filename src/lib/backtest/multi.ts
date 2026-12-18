@@ -1,6 +1,7 @@
 import type { Interval } from './binanceFutures'
 import { grossConfig } from './compute'
 import { intervalMismatch } from './fit'
+import type { DvolPoint } from './deribit'
 import type { FundingEvent } from './funding'
 import { computeMetrics } from './metrics'
 import { analyzeRobustness, median, stdev, type CoinSpread, type RobustnessReport } from './robustness'
@@ -15,6 +16,7 @@ export interface MultiCoinData {
   candles: Candle[]
   funding?: FundingEvent[]
   spot?: Candle[]
+  dvol?: DvolPoint[]
 }
 
 export interface MultiRequest {
@@ -36,6 +38,7 @@ export interface CoinRow {
   is: Metrics | null
   /** Value area 80% rule: confirmed setups and how many reached the target. */
   va80?: { confirmed: number; hits: number }
+  straddle?: { cycles: number; winRate: number; worstCycle: number; avgPremium: number }
 }
 
 export interface PortfolioResult {
@@ -80,11 +83,11 @@ export function computeMulti(r: MultiRequest, onProgress?: (done: number, total:
   r.coins.forEach((c, k) => {
     const n = c.candles.length
     const oosStart = r.oosPct > 0 ? Math.floor(n * (1 - r.oosPct / 100)) : null
-    const res = runSetup(c.candles, r.setup, r.config, 0, undefined, c.funding, c.spot)
-    const oos = oosStart !== null ? runSetup(c.candles, r.setup, r.config, oosStart, undefined, c.funding, c.spot).metrics : null
+    const res = runSetup(c.candles, r.setup, r.config, 0, undefined, c.funding, c.spot, c.dvol)
+    const oos = oosStart !== null ? runSetup(c.candles, r.setup, r.config, oosStart, undefined, c.funding, c.spot, c.dvol).metrics : null
     const is =
-      oosStart !== null && oosStart > 1 ? runSetup(c.candles.slice(0, oosStart), r.setup, r.config, 0, undefined, c.funding, c.spot).metrics : null
-    gross.push(runSetup(c.candles, r.setup, grossConfig(r.config), 0, undefined, c.funding, c.spot))
+      oosStart !== null && oosStart > 1 ? runSetup(c.candles.slice(0, oosStart), r.setup, r.config, 0, undefined, c.funding, c.spot, c.dvol).metrics : null
+    gross.push(runSetup(c.candles, r.setup, grossConfig(r.config), 0, undefined, c.funding, c.spot, c.dvol))
     rows.push({
       symbol: c.symbol,
       bars: n,
@@ -92,6 +95,7 @@ export function computeMulti(r: MultiRequest, onProgress?: (done: number, total:
       oos,
       is,
       ...(res.va80 ? { va80: { confirmed: res.va80.confirmed, hits: res.trades.filter((t) => t.exitReason === 'target').length } } : {}),
+      ...(res.straddle ? { straddle: res.straddle } : {}),
     })
     net.push({ symbol: c.symbol, res, oosTime: oosStart !== null ? c.candles[oosStart]?.time ?? null : null })
     onProgress?.(k + 1, total)

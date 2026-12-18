@@ -185,6 +185,7 @@ const MODEL_FIELDS = {
   fundingCarry: [],
   carryCrash: [],
   va80: [],
+  straddle: [],
   fabioProxy: [
     ['deltaMin', 0, 1, 0.05],
     ['watch', 1, 120, 1],
@@ -217,7 +218,9 @@ function ModelPanel({ setup, onChange }: { setup: Setup; onChange: (s: Setup) =>
                   ? t.setup.carryCrashRules
                   : model.kind === 'va80'
                     ? t.setup.va80Rules
-                    : t.setup.fibSniperRules}
+                    : model.kind === 'straddle'
+                      ? t.setup.straddleRules
+                      : t.setup.fibSniperRules}
       </p>
       <div className="ind-params">
         {fields.map(([key, min, max, step]) => (

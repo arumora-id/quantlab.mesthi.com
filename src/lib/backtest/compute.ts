@@ -1,5 +1,6 @@
 import type { Interval } from './binanceFutures'
 import { intervalMismatch } from './fit'
+import type { DvolPoint } from './deribit'
 import type { FundingEvent } from './funding'
 import { analyzeRobustness, type RobustnessReport } from './robustness'
 import { computeIndicators, type SeriesMap, type Setup } from './rules'
@@ -21,6 +22,8 @@ export interface RunRequest {
   trials?: number
   /** Spot candles of the same symbol (delta-neutral carry), when loaded. */
   spot?: Candle[]
+  /** Deribit DVOL (BTC / ETH), when loaded. */
+  dvol?: DvolPoint[]
 }
 
 export interface RunResult {
@@ -37,11 +40,11 @@ export interface RunResult {
 /** Costs switched off, for the cost-impact check. */
 export const grossConfig = (c: BacktestConfig): BacktestConfig => ({ ...c, feeBps: 0, slippageBps: 0, includeFunding: false })
 
-export function computeRun({ candles, setup, config, oosStart, htf, funding, interval, trials, spot }: RunRequest): RunResult {
-  const result = runSetup(candles, setup, config, 0, htf, funding, spot)
-  const oos = oosStart !== null ? runSetup(candles, setup, config, oosStart, htf, funding, spot).metrics : null
-  const is = oosStart !== null && oosStart > 1 ? runSetup(candles.slice(0, oosStart), setup, config, 0, htf, funding, spot).metrics : null
-  const gross = runSetup(candles, setup, grossConfig(config), 0, htf, funding, spot).metrics
+export function computeRun({ candles, setup, config, oosStart, htf, funding, interval, trials, spot, dvol }: RunRequest): RunResult {
+  const result = runSetup(candles, setup, config, 0, htf, funding, spot, dvol)
+  const oos = oosStart !== null ? runSetup(candles, setup, config, oosStart, htf, funding, spot, dvol).metrics : null
+  const is = oosStart !== null && oosStart > 1 ? runSetup(candles.slice(0, oosStart), setup, config, 0, htf, funding, spot, dvol).metrics : null
+  const gross = runSetup(candles, setup, grossConfig(config), 0, htf, funding, spot, dvol).metrics
   return {
     series: computeIndicators(candles, setup.indicators, htf),
     result,
@@ -70,6 +73,7 @@ export interface CompareRequest {
   funding?: FundingEvent[]
   interval?: Interval | null
   spot?: Candle[]
+  dvol?: DvolPoint[]
 }
 
 export interface CompareRow {
@@ -91,11 +95,11 @@ export function computeCompare(r: CompareRequest, onProgress?: (done: number, to
       setup,
       source,
       needs: mismatch?.needs ?? null,
-      full: run ? runSetup(r.candles, setup, r.config, 0, r.htf, r.funding, r.spot).metrics : null,
-      oos: run && r.oosStart !== null ? runSetup(r.candles, setup, r.config, r.oosStart, r.htf, r.funding, r.spot).metrics : null,
+      full: run ? runSetup(r.candles, setup, r.config, 0, r.htf, r.funding, r.spot, r.dvol).metrics : null,
+      oos: run && r.oosStart !== null ? runSetup(r.candles, setup, r.config, r.oosStart, r.htf, r.funding, r.spot, r.dvol).metrics : null,
       is:
         run && r.oosStart !== null && r.oosStart > 1
-          ? runSetup(r.candles.slice(0, r.oosStart), setup, r.config, 0, r.htf, r.funding, r.spot).metrics
+          ? runSetup(r.candles.slice(0, r.oosStart), setup, r.config, 0, r.htf, r.funding, r.spot, r.dvol).metrics
           : null,
     }
     onProgress?.(i + 1, r.setups.length)

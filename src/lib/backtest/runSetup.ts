@@ -7,6 +7,8 @@ import type { FundingEvent } from './funding'
 import { carryCrashWeights, fundingCarryWeights, runFundingCarryBacktest } from './carry'
 import { baseSeconds } from './timeframe'
 import { runVa80Backtest } from './va80'
+import type { DvolPoint } from './deribit'
+import { runStraddleBacktest } from './straddle'
 import { trendEnsembleWeights } from './trendEnsemble'
 import { wkMeansWeights, type WKMeansParams } from './wassersteinKMeans'
 import type { HtfData } from './timeframe'
@@ -39,8 +41,16 @@ export function runSetup(
   funding?: FundingEvent[],
   /** Spot candles of the same symbol (only the delta-neutral carry uses them). */
   spot?: Candle[],
+  /** Deribit DVOL closes (BTC / ETH), aligned by UTC day; only the short straddle uses them. */
+  dvol?: DvolPoint[],
 ): BacktestResult {
   const daily = candles.length > 1 && baseSeconds(candles) === 86_400
+  if (setup.model?.kind === 'straddle') {
+    // fixed daily specification; without DVOL (other coins) or on another timeframe: no trades.
+    // grossConfig (no fee, no slippage) also removes the option fees, for the cost-impact check.
+    const costFree = config.feeBps === 0 && config.slippageBps === 0
+    return runStraddleBacktest(candles, daily ? dvol : undefined, setup.model, config.initialCapital, startIndex, costFree)
+  }
   if (setup.model?.kind === 'fundingCarry') {
     // fixed daily specification; no spot market or another timeframe: stays flat
     const weights = daily && spot?.length ? fundingCarryWeights(candles, funding, setup.model) : candles.map(() => 0)

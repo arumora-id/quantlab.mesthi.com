@@ -98,4 +98,6 @@ export interface BacktestResult {
   metrics: Metrics
   /** Value area 80% rule: setup sessions and confirmations in the tested window. */
   va80?: { setups: number; confirmed: number }
+  /** Monthly short straddle: settled cycles, monthly win rate, worst cycle, average premium. */
+  straddle?: { cycles: number; winRate: number; worstCycle: number; avgPremium: number }
 }
