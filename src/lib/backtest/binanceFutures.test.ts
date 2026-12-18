@@ -51,6 +51,23 @@ describe('Binance client', () => {
   })
 })
 
+describe('rate limits', () => {
+  it('retries a 429 with a back-off instead of failing (funding would otherwise go missing)', async () => {
+    let calls = 0
+    const fetchFn = vi.fn(async () => (++calls < 3 ? json({ code: -1003, msg: 'Too many requests' }, 429) : json(info)))
+    const api = createBinanceClient(fetchFn as unknown as typeof fetch, [PROXY], 1500, () => 1)
+    await expect(api.usdtPerpetuals()).resolves.toEqual(['BTCUSDT'])
+    expect(calls).toBe(3)
+  })
+
+  it('gives up after three retries', async () => {
+    const fetchFn = vi.fn(async () => json({ msg: 'Too many requests' }, 429))
+    const api = createBinanceClient(fetchFn as unknown as typeof fetch, [PROXY], 1500, () => 1)
+    await expect(api.usdtPerpetuals()).rejects.toThrow('Too many requests')
+    expect(fetchFn).toHaveBeenCalledTimes(4)
+  })
+})
+
 describe('funding and volume', () => {
   it('pages funding forward with startTime and limit=1000', async () => {
     const urls: string[] = []

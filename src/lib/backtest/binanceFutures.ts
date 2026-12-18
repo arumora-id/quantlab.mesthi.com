@@ -41,7 +41,22 @@ const ROUTE_UNAVAILABLE = new Set([403, 418, 451, 502, 503, 504])
 export const SPOT_BASES = ['/api/binance-spot/api/v3', 'https://api.binance.com/api/v3']
 const SPOT_MAX_LIMIT = 1000
 
-export function createBinanceClient(fetchFn: typeof fetch = (...a) => fetch(...a), bases = DEFAULT_BASES, maxLimit = MAX_LIMIT) {
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const id = setTimeout(resolve, ms)
+    signal?.addEventListener('abort', () => {
+      clearTimeout(id)
+      reject(signal.reason)
+    })
+  })
+
+export function createBinanceClient(
+  fetchFn: typeof fetch = (...a) => fetch(...a),
+  bases = DEFAULT_BASES,
+  maxLimit = MAX_LIMIT,
+  /** Wait before retrying a rate-limited (429) request: attempt 1, 2, 3 → ms. */
+  backoff = (attempt: number) => 800 * attempt,
+) {
   /** Base that last worked, per endpoint (the proxy may serve klines but not every endpoint). */
   const preferredFor = new Map<string, string>()
 
@@ -54,6 +69,12 @@ export function createBinanceClient(fetchFn: typeof fetch = (...a) => fetch(...a
       let res: Response
       try {
         res = await fetchFn(`${base}${path}`, { signal })
+        // rate limited (the shared proxy budget or Binance): wait and retry this route a few times
+        for (let attempt = 1; res.status === 429 && attempt <= 3; attempt++) {
+          const after = Number(res.headers.get('retry-after'))
+          await sleep(after > 0 ? Math.min(after, 10) * 1000 : backoff(attempt), signal)
+          res = await fetchFn(`${base}${path}`, { signal })
+        }
       } catch (e) {
         if (signal?.aborted) throw e
         continue // blocked, offline, or refused by the browser
