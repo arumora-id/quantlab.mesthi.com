@@ -42,7 +42,7 @@ const VERDICTS = ['untestable', 'fragile', 'weak', 'promising', 'robust']
 const FLAGS = [
   'noTrades', 'tfMismatch', 'veryFewTrades', 'fewTrades', 'oosCollapse', 'oosWeak', 'oneCoin', 'fewCoins',
   'notMultiTested', 'ciIncludesZero', 'dsrLow', 'costsEat', 'costsHeavy', 'fundingHeavy', 'belowVolMatchedBH',
-  'deepDrawdown', 'liquidated',
+  'deepDrawdown', 'liquidated', 'survivorship',
 ]
 const CHECKS = ['trades', 'isOos', 'coins', 'dsr', 'bootstrap', 'costs', 'benchmark']
 const INTERVALS = ['1m', '5m', '15m', '30m', '1h', '4h', '8h', '12h', '1d']

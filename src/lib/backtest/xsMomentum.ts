@@ -236,6 +236,10 @@ export function computeXsMomentum(r: XsRequest, onProgress?: (done: number, tota
         : null,
       intervalMismatch: null,
     })
+    // the universe is today's Top 50: coins that later died are missing, which flatters momentum.
+    // Never call that "passes the robustness tests".
+    robustness.flags.unshift({ code: 'survivorship', severity: 'warn' })
+    if (robustness.verdict === 'robust') robustness.verdict = 'promising'
     onProgress?.(variant === 'longOnly' ? 1 : 2, 2)
     return {
       equity,

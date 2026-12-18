@@ -1,6 +1,7 @@
 import type { Condition, Operand, Setup } from './rules'
 import { ZARATTINI_LOOKBACKS } from './trendEnsemble'
 import { CARRY_CRASH_FIXED, FUNDING_CARRY_FIXED } from './carry'
+import { VA80_FIXED } from './va80'
 import { WKMEANS_FIXED } from './wassersteinKMeans'
 
 const close: Operand = { kind: 'price', field: 'close' }
@@ -367,6 +368,20 @@ export const PRESETS: Setup[] = [
     preferredInterval: '1d',
     strictInterval: true,
     model: { kind: 'carryCrash', ...CARRY_CRASH_FIXED },
+    indicators: [],
+    entryLong: none(),
+    exitLong: none(),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  {
+    // Dalton, Mind Over Markets: an open outside yesterday's value area that gets back inside
+    // (two 30m closes) tends to rotate to the other side. Fixed numbers, see va80.ts.
+    name: 'Value area 80% rule (Dalton, Mind Over Markets)',
+    research: true,
+    preferredInterval: '30m',
+    strictInterval: true,
+    model: { kind: 'va80', ...VA80_FIXED },
     indicators: [],
     entryLong: none(),
     exitLong: none(),

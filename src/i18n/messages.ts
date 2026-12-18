@@ -137,6 +137,8 @@ const id = {
     maxWeight: 'Bobot maksimum (1 = tanpa leverage)',
     rebalanceBand: 'Rebalance jika bobot berubah >',
     mode: 'Mode',
+    va80Rules:
+      'Angka tetap: sesi = hari UTC (48 bar 30m); profil volume hari sebelumnya 100 bin, value area 70%; setup = bar pertama buka di luar value area; konfirmasi = dua close 30m berturut-turut di dalamnya; target = tepi seberang, stop = ekstrem sesi sebelum masuk, tutup di akhir hari.',
     fundingCarryRules:
       'Angka tetap: long spot + short perpetual bernilai sama (masing-masing ½ modal, 1x). Aktif saat rata-rata 21 print funding terakhir > 0, mati saat ≤ 0. Butuh pasar spot simbol yang sama.',
     carryCrashRules:
@@ -240,7 +242,7 @@ const id = {
     step2: '2. Pilih strategi',
     step3: '3. Modal & risiko',
     candle: 'Satu candle =',
-    timeframes: { '1d': '1 hari', '4h': '4 jam', '1h': '1 jam', '15m': '15 menit', '1m': '1 menit' } as Record<string, string>,
+    timeframes: { '1d': '1 hari', '4h': '4 jam', '1h': '1 jam', '30m': '30 menit', '15m': '15 menit', '1m': '1 menit' } as Record<string, string>,
     period: 'Periode uji',
     periods: { 182: '6 bulan', 365: '1 tahun', 730: '2 tahun', 1460: '4 tahun' } as Record<number, string>,
     capped: 'Dibatasi 50.000 candle terakhir.',
@@ -254,6 +256,8 @@ const id = {
     researchHint: 'Bukti untuk aturan persis ini masih lemah atau sedang diuji. Jangan anggap sudah terbukti.',
     modelNote: (vol: number) =>
       `Model ini mengatur ukuran posisinya sendiri (target volatilitas ${vol}% per tahun, tanpa leverage, hanya beli), jadi leverage, stop loss, dan short tidak dipakai.`,
+    modelNoteVa80:
+      'Model ini menentukan entry, stop, target, dan ukurannya sendiri (1x, long dan short, maksimal 1 trade per hari, tutup di akhir hari UTC), jadi leverage dan stop loss global tidak berlaku. Hanya timeframe 30 menit.',
     modelNoteCarry:
       'Model ini memegang dua posisi sendiri (long spot + short perpetual, ½ modal masing-masing, tanpa leverage). Funding selalu dihitung karena itulah sumber hasilnya; fee dan slippage dikenakan di kedua kaki. Leverage, stop loss, dan short global tidak berlaku. Hanya 1 hari.',
     modelNoteCrash:
@@ -342,6 +346,10 @@ const id = {
         tag: 'Rezim pasar',
         desc: 'Mengelompokkan tiap 35 hari terakhir menjadi rezim "tenang" atau "bergejolak" berdasarkan bentuk sebaran return-nya (k-means dengan jarak Wasserstein). Beli saat rezim tenang, keluar saat bergejolak. Hanya beli, harian.',
       },
+      'Value area 80% rule (Dalton, Mind Over Markets)': {
+        tag: 'Profil volume',
+        desc: 'Jika hari ini buka di luar area harga paling ramai kemarin (value area) lalu dua candle 30 menit berturut-turut close kembali di dalamnya, masuk dengan target sisi seberang area itu. Long dan short, tutup di akhir hari. Timeframe 30 menit.',
+      },
       'Funding carry delta-neutral (Christin et al. 2022; Schmeling, Schrimpf & Todorov 2023)': {
         tag: 'Funding carry',
         desc: 'Beli koin di spot dan short di perpetual dengan nilai sama, jadi naik-turun harga saling menutup. Untungnya dari funding yang dibayar trader long, aktif hanya saat rata-rata funding seminggu terakhir positif. Butuh pasar spot.',
@@ -428,6 +436,7 @@ const id = {
       belowVolMatchedBH: 'Kalah dari buy & hold yang risikonya disamakan.',
       deepDrawdown: 'Drawdown lebih dari 50%.',
       liquidated: 'Ada trade yang terlikuidasi.',
+      survivorship: 'Bias survivorship: koin dipilih dari Top 50 hari ini, jadi koin yang dulu besar lalu mati tidak ikut. Hasil kemungkinan besar terlalu bagus; verdict dibatasi maksimal "Menjanjikan".',
     },
     statsTitle: 'Angka di balik skor',
     trades: 'Trade',
@@ -488,6 +497,15 @@ const id = {
     bars: 'Bar',
     empty: 'Pilih koin lalu tekan Jalankan.',
     tfNote: (tf: string) => `Timeframe dan periode mengikuti data yang dimuat (${tf}). Data timeframe besar untuk filter MTF dibentuk ulang dari candle yang dimuat.`,
+  },
+  va80: {
+    title: 'Statistik 80% rule',
+    setups: 'Hari dengan setup (buka di luar value area)',
+    confirmed: 'Setup terkonfirmasi',
+    entered: 'Trade masuk',
+    hitRate: 'Terkonfirmasi yang mencapai target',
+    hitShort: 'Kena target',
+    note: 'Konfirmasi yang terjadi di bar terakhir/kedua terakhir hari itu tidak bisa masuk, dan entry dilewati kalau open sudah melewati stop atau target.',
   },
   xs: {
     strategy: 'Strategi',
@@ -709,6 +727,8 @@ const en: Messages = {
     maxWeight: 'Max weight (1 = no leverage)',
     rebalanceBand: 'Rebalance when weight changes >',
     mode: 'Mode',
+    va80Rules:
+      'Fixed numbers: session = UTC day (48 bars of 30m); previous session’s volume profile in 100 bins, 70% value area; setup = first bar opens outside it; confirmation = two consecutive 30m closes inside; target = opposite edge, stop = session extreme before entry, flat at the end of the day.',
     fundingCarryRules:
       'Fixed numbers: long spot + short perpetual of equal value (half of equity each, 1x). On while the mean of the last 21 funding prints is > 0, off when <= 0. Needs the spot market of the same symbol.',
     carryCrashRules:
@@ -812,7 +832,7 @@ const en: Messages = {
     step2: '2. Choose a strategy',
     step3: '3. Capital & risk',
     candle: 'One candle =',
-    timeframes: { '1d': '1 day', '4h': '4 hours', '1h': '1 hour', '15m': '15 min', '1m': '1 min' },
+    timeframes: { '1d': '1 day', '4h': '4 hours', '1h': '1 hour', '30m': '30 min', '15m': '15 min', '1m': '1 min' },
     period: 'Test period',
     periods: { 182: '6 months', 365: '1 year', 730: '2 years', 1460: '4 years' },
     capped: 'Limited to the last 50,000 candles.',
@@ -826,6 +846,8 @@ const en: Messages = {
     researchHint: 'Evidence for these exact rules is weak or still being tested. Do not treat it as proven.',
     modelNote: (vol) =>
       `This model sizes its own position (target volatility ${vol}% per year, no leverage, long only), so leverage, stop loss and shorts do not apply.`,
+    modelNoteVa80:
+      'This model sets its own entry, stop, target and size (1x, long and short, at most one trade a day, flat at the end of the UTC day), so global leverage and stop loss do not apply. 30-minute timeframe only.',
     modelNoteCarry:
       'This model holds two positions of its own (long spot + short perpetual, half of equity each, no leverage). Funding is always applied because it is the source of the return; fee and slippage apply on both legs. Global leverage, stop loss and shorts do not apply. Daily only.',
     modelNoteCrash:
@@ -914,6 +936,10 @@ const en: Messages = {
         tag: 'Market regime',
         desc: 'Groups every last-35-day window into a "calm" or "turbulent" regime by the shape of its return distribution (k-means with the Wasserstein distance). Long in the calm regime, flat when turbulent. Long only, daily.',
       },
+      'Value area 80% rule (Dalton, Mind Over Markets)': {
+        tag: 'Volume profile',
+        desc: 'When today opens outside yesterday’s busiest price area (the value area) and two 30-minute candles in a row close back inside it, enter with the opposite edge as the target. Long and short, flat at the end of the day. 30-minute timeframe.',
+      },
       'Funding carry delta-neutral (Christin et al. 2022; Schmeling, Schrimpf & Todorov 2023)': {
         tag: 'Funding carry',
         desc: 'Buys the coin on spot and shorts the perpetual for the same value, so price moves cancel out. The return comes from the funding longs pay, and it is on only while last week’s average funding is positive. Needs a spot market.',
@@ -1000,6 +1026,7 @@ const en: Messages = {
       belowVolMatchedBH: 'Loses to buy & hold at the same risk.',
       deepDrawdown: 'Drawdown above 50%.',
       liquidated: 'At least one trade was liquidated.',
+      survivorship: 'Survivorship bias: coins come from today’s Top 50, so coins that were big and later died are missing. The result is most likely too good; the verdict is capped at "Promising".',
     },
     statsTitle: 'Numbers behind the score',
     trades: 'Trades',
@@ -1060,6 +1087,15 @@ const en: Messages = {
     bars: 'Bars',
     empty: 'Choose coins and press Run.',
     tfNote: (tf) => `Timeframe and period follow the loaded data (${tf}). Higher-timeframe data for MTF filters is rebuilt from the loaded candles.`,
+  },
+  va80: {
+    title: '80% rule statistics',
+    setups: 'Days with a setup (open outside the value area)',
+    confirmed: 'Confirmed setups',
+    entered: 'Trades entered',
+    hitRate: 'Confirmed setups that reached the target',
+    hitShort: 'Target hit',
+    note: 'A confirmation on the day’s last or second-to-last bar cannot be entered, and an entry is skipped when the open is already past the stop or target.',
   },
   xs: {
     strategy: 'Strategy',

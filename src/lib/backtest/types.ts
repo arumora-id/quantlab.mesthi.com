@@ -96,4 +96,6 @@ export interface BacktestResult {
   trades: Trade[]
   equity: EquityPoint[]
   metrics: Metrics
+  /** Value area 80% rule: setup sessions and confirmations in the tested window. */
+  va80?: { setups: number; confirmed: number }
 }

@@ -34,6 +34,8 @@ export interface CoinRow {
   full: Metrics
   oos: Metrics | null
   is: Metrics | null
+  /** Value area 80% rule: confirmed setups and how many reached the target. */
+  va80?: { confirmed: number; hits: number }
 }
 
 export interface PortfolioResult {
@@ -83,7 +85,14 @@ export function computeMulti(r: MultiRequest, onProgress?: (done: number, total:
     const is =
       oosStart !== null && oosStart > 1 ? runSetup(c.candles.slice(0, oosStart), r.setup, r.config, 0, undefined, c.funding, c.spot).metrics : null
     gross.push(runSetup(c.candles, r.setup, grossConfig(r.config), 0, undefined, c.funding, c.spot))
-    rows.push({ symbol: c.symbol, bars: n, full: res.metrics, oos, is })
+    rows.push({
+      symbol: c.symbol,
+      bars: n,
+      full: res.metrics,
+      oos,
+      is,
+      ...(res.va80 ? { va80: { confirmed: res.va80.confirmed, hits: res.trades.filter((t) => t.exitReason === 'target').length } } : {}),
+    })
     net.push({ symbol: c.symbol, res, oosTime: oosStart !== null ? c.candles[oosStart]?.time ?? null : null })
     onProgress?.(k + 1, total)
   })

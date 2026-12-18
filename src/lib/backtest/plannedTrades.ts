@@ -39,7 +39,10 @@ export function runPlannedTrades(
   startIndex = 0,
   forceExit?: boolean[],
   fundingEvents?: FundingEvent[],
+  /** requireCostCover (default true): skip plans whose target does not cover round-trip costs. */
+  opts: { requireCostCover?: boolean } = {},
 ): BacktestResult {
+  const requireCostCover = opts.requireCostCover !== false
   // indexed on the full series: this simulator walks `all` from startIndex
   const funding = cost.includeFunding === false ? new Map<number, FundingEvent[]>() : fundingByBar(all, fundingEvents)
   const plans = allPlans.filter((x) => x.entryIndex >= startIndex)
@@ -80,7 +83,7 @@ export function runPlannedTrades(
       const fill = bar.open * (1 + plan.side * slip)
       const roundTrip = 2 * (fee + slip)
       const rightSide = plan.side === 1 ? plan.stop < fill && fill < plan.target : plan.stop > fill && fill > plan.target
-      if (rightSide && Math.abs(plan.target - fill) / fill > roundTrip && cash > 0) {
+      if (rightSide && (!requireCostCover || Math.abs(plan.target - fill) / fill > roundTrip) && cash > 0) {
         const perUnitLoss = Math.abs(fill - plan.stop) + (fill + plan.stop) * fee + plan.stop * slip
         const units = Math.min((cash * p.riskPct) / 100 / perUnitLoss, (p.maxWeight * cash) / fill)
         const eq = cash

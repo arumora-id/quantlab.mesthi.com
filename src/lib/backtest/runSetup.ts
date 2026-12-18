@@ -6,6 +6,7 @@ import { setupToStrategy, type Setup } from './rules'
 import type { FundingEvent } from './funding'
 import { carryCrashWeights, fundingCarryWeights, runFundingCarryBacktest } from './carry'
 import { baseSeconds } from './timeframe'
+import { runVa80Backtest } from './va80'
 import { trendEnsembleWeights } from './trendEnsemble'
 import { wkMeansWeights, type WKMeansParams } from './wassersteinKMeans'
 import type { HtfData } from './timeframe'
@@ -45,6 +46,11 @@ export function runSetup(
     const weights = daily && spot?.length ? fundingCarryWeights(candles, funding, setup.model) : candles.map(() => 0)
     const { initialCapital, feeBps, slippageBps } = config
     return runFundingCarryBacktest(candles, spot, funding, weights, { initialCapital, feeBps, slippageBps }, startIndex)
+  }
+  if (setup.model?.kind === 'va80') {
+    // fixed 30-minute specification: on other timeframes no session has 48 bars, so there are no setups
+    const { initialCapital, feeBps, slippageBps, includeFunding } = config
+    return runVa80Backtest(candles, setup.model, { initialCapital, feeBps, slippageBps, includeFunding }, startIndex, funding)
   }
   if (setup.model?.kind === 'carryCrash') {
     const weights = daily ? carryCrashWeights(candles, funding, setup.model) : candles.map(() => 0)

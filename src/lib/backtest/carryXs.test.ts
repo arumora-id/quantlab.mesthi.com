@@ -201,5 +201,8 @@ describe('Cross-sectional momentum', () => {
     expect(free.benchmark.metrics.totalReturn).not.toBe(0)
     expect(free.longShort.oos).not.toBeNull()
     expect(free.rebalances).toBe(Math.floor((300 - 1 - 21) / 7) + 1)
+    // today's Top 50 is a survivor list: always flagged, never "robust"
+    expect(free.longOnly.robustness.flags[0].code).toBe('survivorship')
+    expect(free.longOnly.robustness.verdict).not.toBe('robust')
   })
 })

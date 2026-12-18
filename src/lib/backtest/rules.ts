@@ -5,6 +5,7 @@ import type { FabioParams } from './fabioProxy'
 import type { FibSniperParams } from './fibSniper'
 import type { TrendEnsembleParams } from './trendEnsemble'
 import type { CarryCrashParams, FundingCarryParams } from './carry'
+import type { Va80Params } from './va80'
 import type { WKMeansParams } from './wassersteinKMeans'
 import type { Candle, Position, Strategy } from './types'
 
@@ -43,6 +44,7 @@ export type SetupModel =
   | ({ kind: 'wkmeans' } & WKMeansParams)
   | ({ kind: 'fundingCarry' } & FundingCarryParams)
   | ({ kind: 'carryCrash' } & CarryCrashParams)
+  | ({ kind: 'va80' } & Va80Params)
 
 export interface Setup {
   name: string

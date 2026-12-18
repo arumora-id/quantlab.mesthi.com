@@ -413,6 +413,7 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
                     <th scope="col">{t.compare.pf}</th>
                     <th scope="col">{t.compare.trades}</th>
                     <th scope="col">{t.metrics.funding}</th>
+                    {rows.some((r) => r.va80) && <th scope="col">{t.va80.hitShort}</th>}
                     <th scope="col">{m.bars}</th>
                   </tr>
                 </thead>
@@ -435,6 +436,9 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
                         )}
                       </td>
                       <td className={`num ${tone(r.full.fundingNet)}`}>{fixed(r.full.fundingNet)}</td>
+                      {rows.some((x) => x.va80) && (
+                        <td className="num">{r.va80 ? `${r.va80.hits} / ${r.va80.confirmed}${r.va80.confirmed ? ` (${plainPct(r.va80.hits / r.va80.confirmed, 0)})` : ''}` : '—'}</td>
+                      )}
                       <td className="num">{r.bars}</td>
                     </tr>
                   ))}

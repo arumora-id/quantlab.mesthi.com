@@ -8,5 +8,6 @@ export function modelNote(t: Messages, model: SetupModel) {
   if (model.kind === 'wkmeans') return t.simple.modelNoteWk
   if (model.kind === 'fundingCarry') return t.simple.modelNoteCarry
   if (model.kind === 'carryCrash') return t.simple.modelNoteCrash
+  if (model.kind === 'va80') return t.simple.modelNoteVa80
   return t.simple.modelNote(model.targetVol)
 }

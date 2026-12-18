@@ -53,6 +53,7 @@ export type FlagCode =
   | 'belowVolMatchedBH'
   | 'deepDrawdown'
   | 'liquidated'
+  | 'survivorship'
 
 export type Severity = 'critical' | 'warn' | 'info'
 

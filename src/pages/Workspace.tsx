@@ -4,6 +4,7 @@ import { EquityChart, PriceChart, type LegendItem } from '../components/charts'
 import { ComparePanel } from '../components/ComparePanel'
 import { MultiCoinPanel } from '../components/MultiCoinPanel'
 import { RobustnessPanel } from '../components/RobustnessPanel'
+import { Va80Stats } from '../components/Va80Stats'
 import { useFunding } from '../components/useFunding'
 import { useSpot } from '../components/useSpot'
 import { isNarratorOwner } from '../lib/narrate'
@@ -304,6 +305,7 @@ export default function Workspace() {
               ) : (
                 <MetricsGrid m={computed.result.metrics} oos={computed.oos} oosPct={oosPct} fundingOn={shown.config.includeFunding !== false} />
               )}
+              {computed.result.va80 && <Va80Stats r={computed.result} />}
               <RobustnessPanel
                 report={computed.robustness}
                 trials={trials}
