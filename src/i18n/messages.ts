@@ -81,6 +81,7 @@ const id = {
     failed: (msg: string) => `Perhitungan gagal: ${msg}`,
     funding: 'Memuat funding rate…',
     fundingFailed: 'Funding rate gagal dimuat; hasil ini dihitung tanpa funding.',
+    spotFailed: (symbol: string) => `Data spot ${symbol} tidak tersedia (tidak ada pasar spot atau gagal dimuat), jadi funding carry delta-neutral tidak bisa diuji di koin ini.`,
     multiData: (done: number, total: number, symbol: string) => `Memuat data koin ${done} / ${total} (${symbol})…`,
     multi: (done: number, total: number) => `Menghitung ${done} / ${total} koin…`,
   },
@@ -136,6 +137,10 @@ const id = {
     maxWeight: 'Bobot maksimum (1 = tanpa leverage)',
     rebalanceBand: 'Rebalance jika bobot berubah >',
     mode: 'Mode',
+    fundingCarryRules:
+      'Angka tetap: long spot + short perpetual bernilai sama (masing-masing ½ modal, 1x). Aktif saat rata-rata 21 print funding terakhir > 0, mati saat ≤ 0. Butuh pasar spot simbol yang sama.',
+    carryCrashRules:
+      'Angka tetap: long koin; flat saat rata-rata funding 7 hari (21 print) di atas persentil ke-90 rata-rata 7 hari koin itu selama 365 hari sebelumnya; sinyal mulai setelah 90 hari riwayat.',
     wkmeansRules:
       'Angka tetap: log-return harian, jendela 35 return geser 7 bar, k = 2, jarak Wasserstein W1, barycenter median, k-means++ seed 0, fit ulang tiap 7 bar (expanding), sinyal mulai bar ke-365.',
     fibSniperRules: 'CHoCH dari swing terkonfirmasi → entry di zona retracement → stop di titik awal swing, target ekstensi.',
@@ -249,6 +254,10 @@ const id = {
     researchHint: 'Bukti untuk aturan persis ini masih lemah atau sedang diuji. Jangan anggap sudah terbukti.',
     modelNote: (vol: number) =>
       `Model ini mengatur ukuran posisinya sendiri (target volatilitas ${vol}% per tahun, tanpa leverage, hanya beli), jadi leverage, stop loss, dan short tidak dipakai.`,
+    modelNoteCarry:
+      'Model ini memegang dua posisi sendiri (long spot + short perpetual, ½ modal masing-masing, tanpa leverage). Funding selalu dihitung karena itulah sumber hasilnya; fee dan slippage dikenakan di kedua kaki. Leverage, stop loss, dan short global tidak berlaku. Hanya 1 hari.',
+    modelNoteCrash:
+      'Model ini menentukan posisinya sendiri (100% beli atau flat; tanpa leverage, tanpa short), jadi leverage, stop loss, dan short tidak berlaku. Sinyal butuh data funding (dimuat walau biaya funding dimatikan). Hanya 1 hari.',
     modelNoteWk:
       'Model ini menentukan posisinya sendiri (100% beli saat rezim tenang, 0% saat bergejolak; tanpa leverage, tanpa short), jadi leverage, stop loss, dan short tidak berlaku. Hanya untuk timeframe 1 hari.',
     modelNoteFib: (risk: number) =>
@@ -332,6 +341,14 @@ const id = {
       'Wasserstein k-means regime (Horvath, Issa & Muguruza 2021)': {
         tag: 'Rezim pasar',
         desc: 'Mengelompokkan tiap 35 hari terakhir menjadi rezim "tenang" atau "bergejolak" berdasarkan bentuk sebaran return-nya (k-means dengan jarak Wasserstein). Beli saat rezim tenang, keluar saat bergejolak. Hanya beli, harian.',
+      },
+      'Funding carry delta-neutral (Christin et al. 2022; Schmeling, Schrimpf & Todorov 2023)': {
+        tag: 'Funding carry',
+        desc: 'Beli koin di spot dan short di perpetual dengan nilai sama, jadi naik-turun harga saling menutup. Untungnya dari funding yang dibayar trader long, aktif hanya saat rata-rata funding seminggu terakhir positif. Butuh pasar spot.',
+      },
+      'Carry crash filter (Schmeling, Schrimpf & Todorov 2023)': {
+        tag: 'Hindari pasar terlalu ramai',
+        desc: 'Pegang koin, tapi keluar saat funding seminggu terakhir sangat tinggi dibanding biasanya (di atas persentil ke-90 setahun terakhir), karena pasar yang terlalu ramai long rawan jatuh. Hanya beli.',
       },
       'Connors RSI(2) (Connors & Alvarez 2009)': {
         tag: 'Beli saat koreksi pendek',
@@ -471,6 +488,29 @@ const id = {
     bars: 'Bar',
     empty: 'Pilih koin lalu tekan Jalankan.',
     tfNote: (tf: string) => `Timeframe dan periode mengikuti data yang dimuat (${tf}). Data timeframe besar untuk filter MTF dibentuk ulang dari candle yang dimuat.`,
+  },
+  xs: {
+    strategy: 'Strategi',
+    perCoin: 'Per koin: setup di atas',
+    portfolioGroup: 'Portofolio lintas koin',
+    name: 'Cross-sectional momentum (Liu, Tsyvinski & Wu 2022)',
+    rules:
+      'Angka tetap: tiap 7 bar, urutkan koin menurut return 21 bar; long-only = 30% teratas bobot sama; long-short = long 30% teratas, short 30% terbawah (0,5 per sisi). Order di open bar berikutnya, fee + slippage tiap perubahan bobot.',
+    needsDaily: 'Strategi ini hanya untuk data 1 hari. Muat timeframe 1d di panel data dulu.',
+    survivorship:
+      'Bias survivorship: daftar Top 50 diambil dari volume hari ini, jadi koin yang dulu besar lalu mati/delisting tidak ikut. Hasil momentum biasanya terlihat lebih bagus dari kenyataan.',
+    variant: 'Versi',
+    longOnly: 'Long-only',
+    longShort: 'Long-short',
+    benchmark: 'Buy & hold Top 50 (bobot sama)',
+    benchmarkNote: 'Pembanding: bobot sama di semua koin yang ada datanya, disamakan ulang tiap 7 bar dengan biaya yang sama.',
+    table: 'Ringkasan',
+    turnover: 'Turnover / rebalance',
+    holdings: 'Posisi terakhir',
+    long: 'Long',
+    short: 'Short',
+    rebalances: (n: number, from: string) => `${n} rebalance sejak ${from}`,
+    computing: 'Menghitung portofolio momentum…',
   },
   chart: {
     price: 'Chart harga dengan indikator dan trade',
@@ -613,6 +653,7 @@ const en: Messages = {
     failed: (msg) => `Calculation failed: ${msg}`,
     funding: 'Loading funding rates…',
     fundingFailed: 'Funding rates could not be loaded; this result excludes funding.',
+    spotFailed: (symbol) => `Spot data for ${symbol} is not available (no spot market, or it failed to load), so the delta-neutral funding carry cannot be tested on this coin.`,
     multiData: (done, total, symbol) => `Loading coin data ${done} / ${total} (${symbol})…`,
     multi: (done, total) => `Computing ${done} / ${total} coins…`,
   },
@@ -668,6 +709,10 @@ const en: Messages = {
     maxWeight: 'Max weight (1 = no leverage)',
     rebalanceBand: 'Rebalance when weight changes >',
     mode: 'Mode',
+    fundingCarryRules:
+      'Fixed numbers: long spot + short perpetual of equal value (half of equity each, 1x). On while the mean of the last 21 funding prints is > 0, off when <= 0. Needs the spot market of the same symbol.',
+    carryCrashRules:
+      'Fixed numbers: long the coin; flat while the 7-day funding mean (21 prints) is above the 90th percentile of the coin’s own 7-day means over the previous 365 days; signals start after 90 days of history.',
     wkmeansRules:
       'Fixed numbers: daily log returns, windows of 35 returns sliding 7 bars, k = 2, Wasserstein W1 distance, median barycenter, k-means++ seed 0, refit every 7 bars (expanding), signals from bar 365.',
     fibSniperRules: 'CHoCH from confirmed swings → entry in the retracement zone → stop at the swing origin, extension target.',
@@ -781,6 +826,10 @@ const en: Messages = {
     researchHint: 'Evidence for these exact rules is weak or still being tested. Do not treat it as proven.',
     modelNote: (vol) =>
       `This model sizes its own position (target volatility ${vol}% per year, no leverage, long only), so leverage, stop loss and shorts do not apply.`,
+    modelNoteCarry:
+      'This model holds two positions of its own (long spot + short perpetual, half of equity each, no leverage). Funding is always applied because it is the source of the return; fee and slippage apply on both legs. Global leverage, stop loss and shorts do not apply. Daily only.',
+    modelNoteCrash:
+      'This model sets its own position (100% long or flat; no leverage, no shorts), so leverage, stop loss and shorts do not apply. The signal needs funding data (loaded even when funding costs are off). Daily only.',
     modelNoteWk:
       'This model sets its own position (100% long in the calm regime, 0% when turbulent; no leverage, no shorts), so leverage, stop loss and shorts do not apply. Daily timeframe only.',
     modelNoteFib: (risk) =>
@@ -864,6 +913,14 @@ const en: Messages = {
       'Wasserstein k-means regime (Horvath, Issa & Muguruza 2021)': {
         tag: 'Market regime',
         desc: 'Groups every last-35-day window into a "calm" or "turbulent" regime by the shape of its return distribution (k-means with the Wasserstein distance). Long in the calm regime, flat when turbulent. Long only, daily.',
+      },
+      'Funding carry delta-neutral (Christin et al. 2022; Schmeling, Schrimpf & Todorov 2023)': {
+        tag: 'Funding carry',
+        desc: 'Buys the coin on spot and shorts the perpetual for the same value, so price moves cancel out. The return comes from the funding longs pay, and it is on only while last week’s average funding is positive. Needs a spot market.',
+      },
+      'Carry crash filter (Schmeling, Schrimpf & Todorov 2023)': {
+        tag: 'Avoid crowded markets',
+        desc: 'Holds the coin but steps aside when last week’s funding is unusually high (above its own 90th percentile of the past year), because a market crowded with longs is prone to crashes. Long only.',
       },
       'Connors RSI(2) (Connors & Alvarez 2009)': {
         tag: 'Buy short dips',
@@ -1003,6 +1060,29 @@ const en: Messages = {
     bars: 'Bars',
     empty: 'Choose coins and press Run.',
     tfNote: (tf) => `Timeframe and period follow the loaded data (${tf}). Higher-timeframe data for MTF filters is rebuilt from the loaded candles.`,
+  },
+  xs: {
+    strategy: 'Strategy',
+    perCoin: 'Per coin: the setup above',
+    portfolioGroup: 'Cross-coin portfolio',
+    name: 'Cross-sectional momentum (Liu, Tsyvinski & Wu 2022)',
+    rules:
+      'Fixed numbers: every 7 bars, rank coins by their 21-bar return; long-only = top 30% at equal weight; long-short = long the top 30%, short the bottom 30% (0.5 per side). Orders at the next bar’s open, fee + slippage on every weight change.',
+    needsDaily: 'This strategy is for daily data only. Load the 1d timeframe in the data panel first.',
+    survivorship:
+      'Survivorship bias: the Top 50 list comes from today’s volume, so coins that were big and later died or were delisted are missing. Momentum usually looks better than it really was.',
+    variant: 'Version',
+    longOnly: 'Long-only',
+    longShort: 'Long-short',
+    benchmark: 'Buy & hold Top 50 (equal weight)',
+    benchmarkNote: 'Benchmark: equal weight in every coin with data, reset every 7 bars with the same costs.',
+    table: 'Summary',
+    turnover: 'Turnover / rebalance',
+    holdings: 'Latest positions',
+    long: 'Long',
+    short: 'Short',
+    rebalances: (n, from) => `${n} rebalances since ${from}`,
+    computing: 'Computing the momentum portfolio…',
   },
   chart: {
     price: 'Price chart with indicators and trades',

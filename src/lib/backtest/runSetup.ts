@@ -4,6 +4,7 @@ import { runFabioBacktest } from './fabioProxy'
 import { runFibSniperBacktest } from './fibSniper'
 import { setupToStrategy, type Setup } from './rules'
 import type { FundingEvent } from './funding'
+import { carryCrashWeights, fundingCarryWeights, runFundingCarryBacktest } from './carry'
 import { baseSeconds } from './timeframe'
 import { trendEnsembleWeights } from './trendEnsemble'
 import { wkMeansWeights, type WKMeansParams } from './wassersteinKMeans'
@@ -35,7 +36,21 @@ export function runSetup(
   startIndex = 0,
   htf?: HtfData,
   funding?: FundingEvent[],
+  /** Spot candles of the same symbol (only the delta-neutral carry uses them). */
+  spot?: Candle[],
 ): BacktestResult {
+  const daily = candles.length > 1 && baseSeconds(candles) === 86_400
+  if (setup.model?.kind === 'fundingCarry') {
+    // fixed daily specification; no spot market or another timeframe: stays flat
+    const weights = daily && spot?.length ? fundingCarryWeights(candles, funding, setup.model) : candles.map(() => 0)
+    const { initialCapital, feeBps, slippageBps } = config
+    return runFundingCarryBacktest(candles, spot, funding, weights, { initialCapital, feeBps, slippageBps }, startIndex)
+  }
+  if (setup.model?.kind === 'carryCrash') {
+    const weights = daily ? carryCrashWeights(candles, funding, setup.model) : candles.map(() => 0)
+    const { initialCapital, feeBps, slippageBps, includeFunding } = config
+    return runExposureBacktest(candles, weights, { initialCapital, feeBps, slippageBps, rebalanceBand: 0, includeFunding }, startIndex, funding)
+  }
   if (setup.model?.kind === 'fibSniper') {
     const { initialCapital, feeBps, slippageBps, includeFunding } = config
     return runFibSniperBacktest(candles, setup.model, { initialCapital, feeBps, slippageBps, includeFunding }, startIndex, htf, funding)
@@ -46,7 +61,6 @@ export function runSetup(
   }
   if (setup.model?.kind === 'wkmeans') {
     // fixed daily specification: on any other timeframe it stays flat (and is reported N/A)
-    const daily = candles.length > 1 && baseSeconds(candles) === 86_400
     const weights = daily ? cachedWkWeights(candles, setup.model) : candles.map(() => 0)
     const { initialCapital, feeBps, slippageBps, includeFunding } = config
     return runExposureBacktest(candles, weights, { initialCapital, feeBps, slippageBps, rebalanceBand: 0, includeFunding }, startIndex, funding)

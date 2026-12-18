@@ -7,7 +7,7 @@ const createWorker = () => new Worker(new URL('../workers/backtest.worker.ts', i
  * Runs `payload` on the backtest worker whenever it changes (by identity). Latest change wins; the
  * previous result stays available while a new one is computed. A null payload does nothing.
  */
-export function useWorkerTask<P, R>(type: 'run' | 'compare' | 'multi', payload: P | null): TaskState<R, P> {
+export function useWorkerTask<P, R>(type: 'run' | 'compare' | 'multi' | 'xsmom', payload: P | null): TaskState<R, P> {
   const [state, setState] = useState<TaskState<R, P>>({ busy: false, result: null, source: null, progress: null, error: null })
   const runner = useRef<TaskRunner<P, R> | null>(null)
 

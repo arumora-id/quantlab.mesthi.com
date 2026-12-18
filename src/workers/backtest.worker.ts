@@ -1,10 +1,12 @@
 import { computeCompare, computeRun, type CompareRequest, type RunRequest } from '../lib/backtest/compute'
 import { computeMulti, type MultiRequest } from '../lib/backtest/multi'
+import { computeXsMomentum, type XsRequest } from '../lib/backtest/xsMomentum'
 
 export type WorkerRequest =
   | { id: number; type: 'run'; payload: RunRequest }
   | { id: number; type: 'compare'; payload: CompareRequest }
   | { id: number; type: 'multi'; payload: MultiRequest }
+  | { id: number; type: 'xsmom'; payload: XsRequest }
 
 export type WorkerResponse =
   | { id: number; kind: 'progress'; done: number; total: number }
@@ -19,7 +21,13 @@ self.addEventListener('message', (e: MessageEvent<WorkerRequest>) => {
   try {
     const m = e.data
     const result =
-      m.type === 'run' ? computeRun(m.payload) : m.type === 'compare' ? computeCompare(m.payload, progress) : computeMulti(m.payload, progress)
+      m.type === 'run'
+        ? computeRun(m.payload)
+        : m.type === 'compare'
+          ? computeCompare(m.payload, progress)
+          : m.type === 'multi'
+            ? computeMulti(m.payload, progress)
+            : computeXsMomentum(m.payload, progress)
     post({ id, kind: 'done', result })
   } catch (err) {
     post({ id, kind: 'error', message: err instanceof Error ? err.message : String(err) })

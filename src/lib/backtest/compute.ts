@@ -19,6 +19,8 @@ export interface RunRequest {
   interval?: Interval | null
   /** Setups tried so far, for the deflated Sharpe ratio. */
   trials?: number
+  /** Spot candles of the same symbol (delta-neutral carry), when loaded. */
+  spot?: Candle[]
 }
 
 export interface RunResult {
@@ -35,11 +37,11 @@ export interface RunResult {
 /** Costs switched off, for the cost-impact check. */
 export const grossConfig = (c: BacktestConfig): BacktestConfig => ({ ...c, feeBps: 0, slippageBps: 0, includeFunding: false })
 
-export function computeRun({ candles, setup, config, oosStart, htf, funding, interval, trials }: RunRequest): RunResult {
-  const result = runSetup(candles, setup, config, 0, htf, funding)
-  const oos = oosStart !== null ? runSetup(candles, setup, config, oosStart, htf, funding).metrics : null
-  const is = oosStart !== null && oosStart > 1 ? runSetup(candles.slice(0, oosStart), setup, config, 0, htf, funding).metrics : null
-  const gross = runSetup(candles, setup, grossConfig(config), 0, htf, funding).metrics
+export function computeRun({ candles, setup, config, oosStart, htf, funding, interval, trials, spot }: RunRequest): RunResult {
+  const result = runSetup(candles, setup, config, 0, htf, funding, spot)
+  const oos = oosStart !== null ? runSetup(candles, setup, config, oosStart, htf, funding, spot).metrics : null
+  const is = oosStart !== null && oosStart > 1 ? runSetup(candles.slice(0, oosStart), setup, config, 0, htf, funding, spot).metrics : null
+  const gross = runSetup(candles, setup, grossConfig(config), 0, htf, funding, spot).metrics
   return {
     series: computeIndicators(candles, setup.indicators, htf),
     result,
@@ -67,6 +69,7 @@ export interface CompareRequest {
   htf: HtfData
   funding?: FundingEvent[]
   interval?: Interval | null
+  spot?: Candle[]
 }
 
 export interface CompareRow {
@@ -88,11 +91,11 @@ export function computeCompare(r: CompareRequest, onProgress?: (done: number, to
       setup,
       source,
       needs: mismatch?.needs ?? null,
-      full: run ? runSetup(r.candles, setup, r.config, 0, r.htf, r.funding).metrics : null,
-      oos: run && r.oosStart !== null ? runSetup(r.candles, setup, r.config, r.oosStart, r.htf, r.funding).metrics : null,
+      full: run ? runSetup(r.candles, setup, r.config, 0, r.htf, r.funding, r.spot).metrics : null,
+      oos: run && r.oosStart !== null ? runSetup(r.candles, setup, r.config, r.oosStart, r.htf, r.funding, r.spot).metrics : null,
       is:
         run && r.oosStart !== null && r.oosStart > 1
-          ? runSetup(r.candles.slice(0, r.oosStart), setup, r.config, 0, r.htf, r.funding).metrics
+          ? runSetup(r.candles.slice(0, r.oosStart), setup, r.config, 0, r.htf, r.funding, r.spot).metrics
           : null,
     }
     onProgress?.(i + 1, r.setups.length)

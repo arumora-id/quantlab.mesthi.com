@@ -1,5 +1,6 @@
 import type { Condition, Operand, Setup } from './rules'
 import { ZARATTINI_LOOKBACKS } from './trendEnsemble'
+import { CARRY_CRASH_FIXED, FUNDING_CARRY_FIXED } from './carry'
 import { WKMEANS_FIXED } from './wassersteinKMeans'
 
 const close: Operand = { kind: 'price', field: 'close' }
@@ -338,6 +339,34 @@ export const PRESETS: Setup[] = [
     preferredInterval: '1d',
     strictInterval: true,
     model: { kind: 'wkmeans', ...WKMEANS_FIXED },
+    indicators: [],
+    entryLong: none(),
+    exitLong: none(),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  {
+    // Christin et al. (2022); Schmeling, Schrimpf & Todorov (2023): long spot + short perp of equal
+    // value (1x) while the 7-day funding mean is positive. Needs the spot market of the same symbol.
+    name: 'Funding carry delta-neutral (Christin et al. 2022; Schmeling, Schrimpf & Todorov 2023)',
+    research: true,
+    preferredInterval: '1d',
+    strictInterval: true,
+    model: { kind: 'fundingCarry', ...FUNDING_CARRY_FIXED },
+    indicators: [],
+    entryLong: none(),
+    exitLong: none(),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  {
+    // Schmeling, Schrimpf & Todorov (2023): crowded carry (very high funding) precedes crashes;
+    // long the coin, flat while the 7-day funding mean is above its own trailing 90th percentile.
+    name: 'Carry crash filter (Schmeling, Schrimpf & Todorov 2023)',
+    research: true,
+    preferredInterval: '1d',
+    strictInterval: true,
+    model: { kind: 'carryCrash', ...CARRY_CRASH_FIXED },
     indicators: [],
     entryLong: none(),
     exitLong: none(),

@@ -4,6 +4,7 @@ import type { Interval } from './binanceFutures'
 import type { FabioParams } from './fabioProxy'
 import type { FibSniperParams } from './fibSniper'
 import type { TrendEnsembleParams } from './trendEnsemble'
+import type { CarryCrashParams, FundingCarryParams } from './carry'
 import type { WKMeansParams } from './wassersteinKMeans'
 import type { Candle, Position, Strategy } from './types'
 
@@ -40,6 +41,8 @@ export type SetupModel =
   | ({ kind: 'fabioProxy' } & FabioParams)
   | ({ kind: 'fibSniper' } & FibSniperParams)
   | ({ kind: 'wkmeans' } & WKMeansParams)
+  | ({ kind: 'fundingCarry' } & FundingCarryParams)
+  | ({ kind: 'carryCrash' } & CarryCrashParams)
 
 export interface Setup {
   name: string
@@ -163,3 +166,8 @@ export function setupToStrategy(setup: Setup, htf?: HtfData): Strategy {
     },
   }
 }
+
+/** Setups whose signals read funding prints (loaded even when funding costs are switched off). */
+export const needsFunding = (s: Setup) => s.model?.kind === 'fundingCarry' || s.model?.kind === 'carryCrash'
+/** Setups that also trade the spot market of the same symbol. */
+export const needsSpot = (s: Setup) => s.model?.kind === 'fundingCarry'

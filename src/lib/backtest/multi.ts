@@ -14,6 +14,7 @@ export interface MultiCoinData {
   symbol: string
   candles: Candle[]
   funding?: FundingEvent[]
+  spot?: Candle[]
 }
 
 export interface MultiRequest {
@@ -77,10 +78,11 @@ export function computeMulti(r: MultiRequest, onProgress?: (done: number, total:
   r.coins.forEach((c, k) => {
     const n = c.candles.length
     const oosStart = r.oosPct > 0 ? Math.floor(n * (1 - r.oosPct / 100)) : null
-    const res = runSetup(c.candles, r.setup, r.config, 0, undefined, c.funding)
-    const oos = oosStart !== null ? runSetup(c.candles, r.setup, r.config, oosStart, undefined, c.funding).metrics : null
-    const is = oosStart !== null && oosStart > 1 ? runSetup(c.candles.slice(0, oosStart), r.setup, r.config, 0, undefined, c.funding).metrics : null
-    gross.push(runSetup(c.candles, r.setup, grossConfig(r.config), 0, undefined, c.funding))
+    const res = runSetup(c.candles, r.setup, r.config, 0, undefined, c.funding, c.spot)
+    const oos = oosStart !== null ? runSetup(c.candles, r.setup, r.config, oosStart, undefined, c.funding, c.spot).metrics : null
+    const is =
+      oosStart !== null && oosStart > 1 ? runSetup(c.candles.slice(0, oosStart), r.setup, r.config, 0, undefined, c.funding, c.spot).metrics : null
+    gross.push(runSetup(c.candles, r.setup, grossConfig(r.config), 0, undefined, c.funding, c.spot))
     rows.push({ symbol: c.symbol, bars: n, full: res.metrics, oos, is })
     net.push({ symbol: c.symbol, res, oosTime: oosStart !== null ? c.candles[oosStart]?.time ?? null : null })
     onProgress?.(k + 1, total)
@@ -177,7 +179,7 @@ function buildPortfolio(
   return { equity, metrics, is: null, oos: null, coins: lastActive }
 }
 
-function sliceMetrics(equity: EquityPoint[], trades: Trade[], from: number, to: number, capital: number): Metrics | null {
+export function sliceMetrics(equity: EquityPoint[], trades: Trade[], from: number, to: number, capital: number): Metrics | null {
   const part = equity.filter((p) => p.time >= from && p.time < to)
   if (part.length < 2) return null
   const e0 = part[0].equity

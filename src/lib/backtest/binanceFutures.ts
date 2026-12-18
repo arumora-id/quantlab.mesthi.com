@@ -37,7 +37,11 @@ export class BinanceApiError extends Error {
 /** HTTP statuses that mean "this route cannot serve you" rather than "your request is wrong". */
 const ROUTE_UNAVAILABLE = new Set([403, 418, 451, 502, 503, 504])
 
-export function createBinanceClient(fetchFn: typeof fetch = (...a) => fetch(...a), bases = DEFAULT_BASES) {
+/** Binance spot public market data (for spot legs, e.g. the delta-neutral funding carry). */
+export const SPOT_BASES = ['/api/binance-spot/api/v3', 'https://api.binance.com/api/v3']
+const SPOT_MAX_LIMIT = 1000
+
+export function createBinanceClient(fetchFn: typeof fetch = (...a) => fetch(...a), bases = DEFAULT_BASES, maxLimit = MAX_LIMIT) {
   /** Base that last worked, per endpoint (the proxy may serve klines but not every endpoint). */
   const preferredFor = new Map<string, string>()
 
@@ -78,7 +82,7 @@ export function createBinanceClient(fetchFn: typeof fetch = (...a) => fetch(...a
     const out: Candle[] = []
     let endTime: number | undefined
     while (out.length < bars) {
-      const limit = Math.min(MAX_LIMIT, bars - out.length)
+      const limit = Math.min(maxLimit, bars - out.length)
       const q = new URLSearchParams({ symbol: symbol.toUpperCase(), interval, limit: String(limit) })
       if (endTime !== undefined) q.set('endTime', String(endTime))
       const rows = await get<RawKline[]>(`/klines?${q}`, signal)
@@ -175,3 +179,7 @@ export const fetchFuturesKlines = client.klines
 export const fetchUsdtPerpetuals = client.usdtPerpetuals
 export const fetchFundingRates = client.fundingRates
 export const fetchTopByVolume = client.topByVolume
+
+const spotClient = createBinanceClient(undefined, SPOT_BASES, SPOT_MAX_LIMIT)
+/** Closed spot candles for the same symbol name (e.g. BTCUSDT); throws BinanceApiError for perps without a spot market. */
+export const fetchSpotKlines = spotClient.klines

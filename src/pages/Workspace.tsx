@@ -5,6 +5,7 @@ import { ComparePanel } from '../components/ComparePanel'
 import { MultiCoinPanel } from '../components/MultiCoinPanel'
 import { RobustnessPanel } from '../components/RobustnessPanel'
 import { useFunding } from '../components/useFunding'
+import { useSpot } from '../components/useSpot'
 import { isNarratorOwner } from '../lib/narrate'
 import { DataPanel, type DataRequest } from '../components/DataPanel'
 import { Icon } from '../components/Icon'
@@ -22,7 +23,7 @@ import type { RunRequest, RunResult } from '../lib/backtest/compute'
 import { StatusBar } from '../components/StatusBar'
 import { useWorkerTask } from '../components/useWorkerTask'
 import { PRESETS } from '../lib/backtest/presets'
-import type { Setup } from '../lib/backtest/rules'
+import { needsSpot, type Setup } from '../lib/backtest/rules'
 import type { BacktestConfig, Candle } from '../lib/backtest/types'
 import { date } from '../lib/format'
 import { deleteSetup, loadSetups, saveSetup } from '../lib/setupsStore'
@@ -143,16 +144,30 @@ export default function Workspace() {
   const oosStart = oosPct > 0 && candles.length ? Math.floor(candles.length * (1 - oosPct / 100)) : null
   const htfSetups = useMemo(() => [dSetup, ...PRESETS, ...saved], [dSetup, saved])
   const { htf, loading: htfLoading } = useHtfData(loaded?.symbol ?? null, candles, htfSetups)
-  const fundingOn = dConfig.includeFunding !== false
-  const funding = useFunding(loaded?.symbol ?? null, candles, fundingOn)
+  // always loaded: carry presets read funding for their signal even when funding costs are off
+  const funding = useFunding(loaded?.symbol ?? null, candles, true)
+  // spot leg of the delta-neutral carry (daily presets only; also run by Compare on daily data)
+  const daily = loaded?.interval === '1d'
+  const spotWanted = daily && (needsSpot(dSetup) || view === 'compare')
+  const spot = useSpot(loaded?.symbol ?? null, candles.length, spotWanted)
 
   // the backtest runs on a Web Worker: the page stays responsive and shows progress while it computes
   const runPayload = useMemo<RunRequest | null>(
     () =>
-      candles.length && !funding.loading
-        ? { candles, setup: dSetup, config: dConfig, oosStart, htf, funding: funding.events, interval: loaded?.interval ?? null, trials }
+      candles.length && !funding.loading && !(needsSpot(dSetup) && daily && spot.loading)
+        ? {
+            candles,
+            setup: dSetup,
+            config: dConfig,
+            oosStart,
+            htf,
+            funding: funding.events,
+            interval: loaded?.interval ?? null,
+            trials,
+            spot: needsSpot(dSetup) ? spot.candles : undefined,
+          }
         : null,
-    [candles, dSetup, dConfig, oosStart, htf, funding.events, funding.loading, loaded?.interval, trials],
+    [candles, dSetup, dConfig, oosStart, htf, funding.events, funding.loading, loaded?.interval, trials, spot.candles, spot.loading, daily],
   )
   const run = useWorkerTask<RunRequest, RunResult>('run', runPayload)
   const computed = run.result
@@ -277,6 +292,9 @@ export default function Workspace() {
           {statusText && view === 'backtest' && <StatusBar text={statusText} progress={statusProgress} />}
           {run.error && <div className="alert error" role="alert">{t.status.failed(run.error)}</div>}
           {funding.failed && view !== 'multi' && <div className="alert info">{t.status.fundingFailed}</div>}
+          {view === 'backtest' && daily && needsSpot(dSetup) && spot.failed && (
+            <div className="alert info">{t.status.spotFailed(loaded?.symbol ?? '')}</div>
+          )}
 
           {computed && shown && view === 'backtest' && (
             <div className={`results${busy ? ' stale' : ''}`} aria-busy={busy}>
@@ -363,6 +381,7 @@ export default function Workspace() {
               presets={PRESETS}
               saved={saved}
               funding={funding.events}
+              spot={spot.candles}
               interval={loaded?.interval ?? null}
               onLoad={(s) => {
                 setSetup(structuredClone(s))

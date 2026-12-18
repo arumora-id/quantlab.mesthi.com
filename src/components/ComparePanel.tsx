@@ -38,13 +38,14 @@ interface Props {
   presets: Setup[]
   saved: Setup[]
   funding: FundingEvent[]
+  spot?: Candle[]
   interval: Interval | null
   onLoad: (s: Setup) => void
   /** Open a setup on the timeframe it needs (reloads the data). */
   onLoadAt: (s: Setup, interval: Interval) => void
 }
 
-export function ComparePanel({ candles, htf, config, oosStart, presets, saved, funding, interval, onLoad, onLoadAt }: Props) {
+export function ComparePanel({ candles, htf, config, oosStart, presets, saved, funding, spot, interval, onLoad, onLoadAt }: Props) {
   const { t } = useI18n()
   const [sort, setSort] = useState<SortKey>('oos')
 
@@ -55,13 +56,14 @@ export function ComparePanel({ candles, htf, config, oosStart, presets, saved, f
       config,
       oosStart,
       funding,
+      spot,
       interval,
       setups: [
         ...presets.map((s) => ({ setup: s, source: 'preset' as const })),
         ...saved.map((s) => ({ setup: s, source: 'saved' as const })),
       ],
     }),
-    [candles, htf, config, oosStart, presets, saved, funding, interval],
+    [candles, htf, config, oosStart, presets, saved, funding, spot, interval],
   )
   const task = useWorkerTask<CompareRequest, CompareRow[]>('compare', payload)
   const rows = task.result ?? []
