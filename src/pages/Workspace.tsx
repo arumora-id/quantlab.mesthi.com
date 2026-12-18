@@ -391,7 +391,9 @@ export default function Workspace() {
               }}
               onLoadAt={(s, tf: Interval) => {
                 setSetup(structuredClone(s))
-                const req = { ...request, interval: tf, bars: barsFor(tf, periodDays) }
+                const days = s.preferredDays ?? periodDays
+                setPeriodDays(days)
+                const req = { ...request, interval: tf, bars: barsFor(tf, days) }
                 setRequest(req)
                 load(req)
                 setView('backtest')

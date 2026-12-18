@@ -53,9 +53,11 @@ export function runSetup(
     return runVa80Backtest(candles, setup.model, { initialCapital, feeBps, slippageBps, includeFunding }, startIndex, funding)
   }
   if (setup.model?.kind === 'carryCrash') {
-    const weights = daily ? carryCrashWeights(candles, funding, setup.model) : candles.map(() => 0)
-    const { initialCapital, feeBps, slippageBps, includeFunding } = config
-    return runExposureBacktest(candles, weights, { initialCapital, feeBps, slippageBps, rebalanceBand: 0, includeFunding }, startIndex, funding)
+    // same signal, delta-neutral exposure (long spot + short perp), so the test isolates the carry
+    // from the coin's price; no spot market or another timeframe: stays flat
+    const weights = daily && spot?.length ? carryCrashWeights(candles, funding, setup.model) : candles.map(() => 0)
+    const { initialCapital, feeBps, slippageBps } = config
+    return runFundingCarryBacktest(candles, spot, funding, weights, { initialCapital, feeBps, slippageBps }, startIndex)
   }
   if (setup.model?.kind === 'fibSniper') {
     const { initialCapital, feeBps, slippageBps, includeFunding } = config

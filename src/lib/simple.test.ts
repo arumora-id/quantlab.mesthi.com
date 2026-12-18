@@ -9,6 +9,10 @@ describe('barsFor', () => {
   it('caps at 50,000 candles', () => {
     expect(barsFor('1h', 365)).toBe(8760)
     expect(barsFor('1m', 182)).toBe(50_000)
+    // 30m may load up to 150 000 bars (8 years = 140 160), other intraday timeframes stay at 50 000
+    expect(barsFor('30m', 2920)).toBe(140_160)
+    expect(isCapped('30m', 2920)).toBe(false)
+    expect(barsFor('15m', 2920)).toBe(50_000)
     expect(isCapped('1m', 182)).toBe(true)
     expect(isCapped('1d', 1460)).toBe(false)
   })

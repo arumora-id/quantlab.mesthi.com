@@ -362,8 +362,9 @@ export const PRESETS: Setup[] = [
   },
   {
     // Schmeling, Schrimpf & Todorov (2023): crowded carry (very high funding) precedes crashes;
-    // long the coin, flat while the 7-day funding mean is above its own trailing 90th percentile.
-    name: 'Carry crash filter (Schmeling, Schrimpf & Todorov 2023)',
+    // the delta-neutral carry position, flat while the 7-day funding mean is above its own trailing
+    // 90th percentile. Needs the spot market of the same symbol.
+    name: 'Carry crash filter delta-neutral (Schmeling, Schrimpf & Todorov 2023)',
     research: true,
     preferredInterval: '1d',
     strictInterval: true,
@@ -381,6 +382,8 @@ export const PRESETS: Setup[] = [
     research: true,
     preferredInterval: '30m',
     strictInterval: true,
+    // the longest history the app loads at 30m (Binance perps start in 2019)
+    preferredDays: 2920,
     model: { kind: 'va80', ...VA80_FIXED },
     indicators: [],
     entryLong: none(),

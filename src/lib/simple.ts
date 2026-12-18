@@ -2,6 +2,9 @@ import type { Interval } from './backtest/binanceFutures'
 import type { Metrics } from './backtest/types'
 
 export const MAX_BARS = 50_000
+/** 30m gets a longer cap so intraday-session models (value area) see years, not months. */
+export const MAX_BARS_30M = 150_000
+export const maxBarsFor = (interval: Interval) => (interval === '30m' ? MAX_BARS_30M : MAX_BARS)
 const BARS_PER_DAY: Record<Interval, number> = {
   '1d': 1,
   '12h': 2,
@@ -16,10 +19,10 @@ const BARS_PER_DAY: Record<Interval, number> = {
 
 /** Candles needed to cover `days` at this timeframe, capped at what the app loads. */
 export const barsFor = (interval: Interval, days: number) =>
-  Math.min(MAX_BARS, Math.ceil(days * (BARS_PER_DAY[interval])))
+  Math.min(maxBarsFor(interval), Math.ceil(days * (BARS_PER_DAY[interval])))
 
 export const isCapped = (interval: Interval, days: number) =>
-  Math.ceil(days * (BARS_PER_DAY[interval])) > MAX_BARS
+  Math.ceil(days * (BARS_PER_DAY[interval])) > maxBarsFor(interval)
 
 export type Verdict = 'noTrades' | 'beat' | 'profitBehind' | 'loss'
 

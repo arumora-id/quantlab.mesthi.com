@@ -124,9 +124,11 @@ export function runFundingCarryBacktest(
 }
 
 /**
- * Carry crash filter — after Schmeling, Schrimpf & Todorov (2023). Fixed rules: long the coin; flat
+ * Carry crash filter — after Schmeling, Schrimpf & Todorov (2023). Fixed rules: hold the delta-neutral
+ * carry position (long spot + short perpetual, see runFundingCarryBacktest); flat
  * when the 7-day funding mean (last 21 prints) is above the 90th percentile of the coin's own 7-day
- * means over the previous 365 bars (whatever history exists, up to 365); long again at or below it.
+ * means over the previous 365 bars (whatever history exists, up to 365); back in at or below it.
+ * The signal has no "funding > 0" condition: the position is also held while funding is negative.
  * No signal (NaN) until 90 earlier means exist.
  */
 export interface CarryCrashParams {

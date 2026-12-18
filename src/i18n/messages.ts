@@ -81,7 +81,7 @@ const id = {
     failed: (msg: string) => `Perhitungan gagal: ${msg}`,
     funding: 'Memuat funding rate…',
     fundingFailed: 'Funding rate gagal dimuat; hasil ini dihitung tanpa funding.',
-    spotFailed: (symbol: string) => `Data spot ${symbol} tidak tersedia (tidak ada pasar spot atau gagal dimuat), jadi funding carry delta-neutral tidak bisa diuji di koin ini.`,
+    spotFailed: (symbol: string) => `Data spot ${symbol} tidak tersedia (tidak ada pasar spot atau gagal dimuat), jadi preset carry delta-netral tidak bisa diuji di koin ini.`,
     multiData: (done: number, total: number, symbol: string) => `Memuat data koin ${done} / ${total} (${symbol})…`,
     multi: (done: number, total: number) => `Menghitung ${done} / ${total} koin…`,
   },
@@ -142,7 +142,7 @@ const id = {
     fundingCarryRules:
       'Angka tetap: long spot + short perpetual bernilai sama (masing-masing ½ modal, 1x). Aktif saat rata-rata 21 print funding terakhir > 0, mati saat ≤ 0. Butuh pasar spot simbol yang sama.',
     carryCrashRules:
-      'Angka tetap: long koin; flat saat rata-rata funding 7 hari (21 print) di atas persentil ke-90 rata-rata 7 hari koin itu selama 365 hari sebelumnya; sinyal mulai setelah 90 hari riwayat.',
+      'Angka tetap: posisi carry delta-netral (long spot + short perpetual, ½ modal per kaki); flat saat rata-rata funding 7 hari (21 print) di atas persentil ke-90 rata-rata 7 hari koin itu selama 365 hari sebelumnya; sinyal mulai setelah 90 hari riwayat. Tetap memegang posisi walau funding negatif.',
     wkmeansRules:
       'Angka tetap: log-return harian, jendela 35 return geser 7 bar, k = 2, jarak Wasserstein W1, barycenter median, k-means++ seed 0, fit ulang tiap 7 bar (expanding), sinyal mulai bar ke-365.',
     fibSniperRules: 'CHoCH dari swing terkonfirmasi → entry di zona retracement → stop di titik awal swing, target ekstensi.',
@@ -244,8 +244,8 @@ const id = {
     candle: 'Satu candle =',
     timeframes: { '1d': '1 hari', '4h': '4 jam', '1h': '1 jam', '30m': '30 menit', '15m': '15 menit', '1m': '1 menit' } as Record<string, string>,
     period: 'Periode uji',
-    periods: { 182: '6 bulan', 365: '1 tahun', 730: '2 tahun', 1460: '4 tahun' } as Record<number, string>,
-    capped: 'Dibatasi 50.000 candle terakhir.',
+    periods: { 182: '6 bulan', 365: '1 tahun', 730: '2 tahun', 1460: '4 tahun', 2920: '8 tahun (maks.)' } as Record<number, string>,
+    capped: (n: string) => `Dibatasi ${n} candle terakhir.`,
     capital: 'Modal awal (USDT)',
     leverage: 'Leverage',
     leverageWarn: (x: number) => `Leverage ${x}x: untung dan rugi dikali ${x}. Posisi bisa habis (likuidasi) jika harga bergerak ${(100 / x).toFixed(0)}% melawanmu.`,
@@ -261,7 +261,7 @@ const id = {
     modelNoteCarry:
       'Model ini memegang dua posisi sendiri (long spot + short perpetual, ½ modal masing-masing, tanpa leverage). Funding selalu dihitung karena itulah sumber hasilnya; fee dan slippage dikenakan di kedua kaki. Leverage, stop loss, dan short global tidak berlaku. Hanya 1 hari.',
     modelNoteCrash:
-      'Model ini menentukan posisinya sendiri (100% beli atau flat; tanpa leverage, tanpa short), jadi leverage, stop loss, dan short tidak berlaku. Sinyal butuh data funding (dimuat walau biaya funding dimatikan). Hanya 1 hari.',
+      'Model ini memegang dua posisi sendiri (long spot + short perpetual, ½ modal masing-masing, tanpa leverage) atau flat. Funding selalu dihitung; fee dan slippage di kedua kaki. Leverage, stop loss, dan short global tidak berlaku. Butuh pasar spot. Hanya 1 hari.',
     modelNoteWk:
       'Model ini menentukan posisinya sendiri (100% beli saat rezim tenang, 0% saat bergejolak; tanpa leverage, tanpa short), jadi leverage, stop loss, dan short tidak berlaku. Hanya untuk timeframe 1 hari.',
     modelNoteFib: (risk: number) =>
@@ -354,9 +354,9 @@ const id = {
         tag: 'Funding carry',
         desc: 'Beli koin di spot dan short di perpetual dengan nilai sama, jadi naik-turun harga saling menutup. Untungnya dari funding yang dibayar trader long, aktif hanya saat rata-rata funding seminggu terakhir positif. Butuh pasar spot.',
       },
-      'Carry crash filter (Schmeling, Schrimpf & Todorov 2023)': {
-        tag: 'Hindari pasar terlalu ramai',
-        desc: 'Pegang koin, tapi keluar saat funding seminggu terakhir sangat tinggi dibanding biasanya (di atas persentil ke-90 setahun terakhir), karena pasar yang terlalu ramai long rawan jatuh. Hanya beli.',
+      'Carry crash filter delta-neutral (Schmeling, Schrimpf & Todorov 2023)': {
+        tag: 'Carry tanpa saat terlalu ramai',
+        desc: 'Posisi carry delta-netral (beli spot + short perpetual senilai), tapi keluar saat funding seminggu terakhir sangat tinggi dibanding biasanya (di atas persentil ke-90 setahun terakhir), karena carry yang terlalu ramai rawan runtuh. Butuh pasar spot.',
       },
       'Connors RSI(2) (Connors & Alvarez 2009)': {
         tag: 'Beli saat koreksi pendek',
@@ -671,7 +671,7 @@ const en: Messages = {
     failed: (msg) => `Calculation failed: ${msg}`,
     funding: 'Loading funding rates…',
     fundingFailed: 'Funding rates could not be loaded; this result excludes funding.',
-    spotFailed: (symbol) => `Spot data for ${symbol} is not available (no spot market, or it failed to load), so the delta-neutral funding carry cannot be tested on this coin.`,
+    spotFailed: (symbol) => `Spot data for ${symbol} is not available (no spot market, or it failed to load), so the delta-neutral carry presets cannot be tested on this coin.`,
     multiData: (done, total, symbol) => `Loading coin data ${done} / ${total} (${symbol})…`,
     multi: (done, total) => `Computing ${done} / ${total} coins…`,
   },
@@ -732,7 +732,7 @@ const en: Messages = {
     fundingCarryRules:
       'Fixed numbers: long spot + short perpetual of equal value (half of equity each, 1x). On while the mean of the last 21 funding prints is > 0, off when <= 0. Needs the spot market of the same symbol.',
     carryCrashRules:
-      'Fixed numbers: long the coin; flat while the 7-day funding mean (21 prints) is above the 90th percentile of the coin’s own 7-day means over the previous 365 days; signals start after 90 days of history.',
+      'Fixed numbers: delta-neutral carry position (long spot + short perpetual, half of equity per leg); flat while the 7-day funding mean (21 prints) is above the 90th percentile of the coin’s own 7-day means over the previous 365 days; signals start after 90 days of history. The position is held even while funding is negative.',
     wkmeansRules:
       'Fixed numbers: daily log returns, windows of 35 returns sliding 7 bars, k = 2, Wasserstein W1 distance, median barycenter, k-means++ seed 0, refit every 7 bars (expanding), signals from bar 365.',
     fibSniperRules: 'CHoCH from confirmed swings → entry in the retracement zone → stop at the swing origin, extension target.',
@@ -834,8 +834,8 @@ const en: Messages = {
     candle: 'One candle =',
     timeframes: { '1d': '1 day', '4h': '4 hours', '1h': '1 hour', '30m': '30 min', '15m': '15 min', '1m': '1 min' },
     period: 'Test period',
-    periods: { 182: '6 months', 365: '1 year', 730: '2 years', 1460: '4 years' },
-    capped: 'Limited to the last 50,000 candles.',
+    periods: { 182: '6 months', 365: '1 year', 730: '2 years', 1460: '4 years', 2920: '8 years (max)' },
+    capped: (n) => `Limited to the last ${n} candles.`,
     capital: 'Starting capital (USDT)',
     leverage: 'Leverage',
     leverageWarn: (x) => `Leverage ${x}x: profits and losses are multiplied by ${x}. A position can be wiped out (liquidated) if price moves ${(100 / x).toFixed(0)}% against you.`,
@@ -851,7 +851,7 @@ const en: Messages = {
     modelNoteCarry:
       'This model holds two positions of its own (long spot + short perpetual, half of equity each, no leverage). Funding is always applied because it is the source of the return; fee and slippage apply on both legs. Global leverage, stop loss and shorts do not apply. Daily only.',
     modelNoteCrash:
-      'This model sets its own position (100% long or flat; no leverage, no shorts), so leverage, stop loss and shorts do not apply. The signal needs funding data (loaded even when funding costs are off). Daily only.',
+      'This model holds two positions of its own (long spot + short perpetual, half of equity each, no leverage) or nothing. Funding is always applied; fee and slippage on both legs. Global leverage, stop loss and shorts do not apply. Needs a spot market. Daily only.',
     modelNoteWk:
       'This model sets its own position (100% long in the calm regime, 0% when turbulent; no leverage, no shorts), so leverage, stop loss and shorts do not apply. Daily timeframe only.',
     modelNoteFib: (risk) =>
@@ -944,9 +944,9 @@ const en: Messages = {
         tag: 'Funding carry',
         desc: 'Buys the coin on spot and shorts the perpetual for the same value, so price moves cancel out. The return comes from the funding longs pay, and it is on only while last week’s average funding is positive. Needs a spot market.',
       },
-      'Carry crash filter (Schmeling, Schrimpf & Todorov 2023)': {
-        tag: 'Avoid crowded markets',
-        desc: 'Holds the coin but steps aside when last week’s funding is unusually high (above its own 90th percentile of the past year), because a market crowded with longs is prone to crashes. Long only.',
+      'Carry crash filter delta-neutral (Schmeling, Schrimpf & Todorov 2023)': {
+        tag: 'Carry, minus crowded spells',
+        desc: 'The delta-neutral carry position (long spot + short perpetual of equal value), stepping aside when last week’s funding is unusually high (above its own 90th percentile of the past year), because crowded carry is prone to crashes. Needs a spot market.',
       },
       'Connors RSI(2) (Connors & Alvarez 2009)': {
         tag: 'Buy short dips',

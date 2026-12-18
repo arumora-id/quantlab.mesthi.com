@@ -116,7 +116,8 @@ describe('Funding carry delta-neutral', () => {
 describe('Carry crash filter', () => {
   const preset = PRESETS.find((p) => p.model?.kind === 'carryCrash')!
 
-  it('is a fixed daily, long-only preset', () => {
+  it('is a fixed, daily, delta-neutral preset', () => {
+    expect(preset.name).toBe('Carry crash filter delta-neutral (Schmeling, Schrimpf & Todorov 2023)')
     expect(preset.model).toEqual({ kind: 'carryCrash', ...CARRY_CRASH_FIXED })
     expect(CARRY_CRASH_FIXED).toEqual({ prints: 21, lookback: 365, minHistory: 90, pct: 90 })
   })
@@ -131,8 +132,19 @@ describe('Carry crash filter', () => {
     // the funding spike (days 300-310) is far above the percentile: flat
     expect(w[305]).toBe(0)
     expect(w.slice(100).every((x) => x === 0 || x === 1)).toBe(true)
-    const r = runSetup(c, preset, cfg, 0, undefined, ev)
-    expect(r.trades.every((t) => t.side === 1)).toBe(true)
+  })
+
+  it('holds the delta-neutral carry position: with spot = perp only funding (and costs) move equity', () => {
+    const c = daily(400, 6, 0.004)
+    const ev = prints(400, (k) => (k >= 3 * 300 && k < 3 * 310 ? 0.01 : 0.0001 * (1 + Math.sin(k / 30))))
+    const r = runSetup(c, preset, cfg, 0, undefined, ev, c.map((x) => ({ ...x })))
+    expect(r.trades.length).toBeGreaterThan(0)
+    expect(r.metrics.finalEquity - 10_000).toBeCloseTo(r.metrics.fundingNet, 6)
+    // flat during the funding spike: no settlement of those days is collected
+    const w = carryCrashWeights(c, ev)
+    expect(w[305]).toBe(0)
+    // without a spot market it cannot be tested
+    expect(runSetup(c, preset, cfg, 0, undefined, ev).trades).toHaveLength(0)
   })
 
   it('has no look-ahead', () => {

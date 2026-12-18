@@ -59,6 +59,8 @@ export interface Setup {
   preferredInterval?: Interval
   /** Only meaningful on exactly `preferredInterval` (other timeframes are N/A, not just much coarser ones). */
   strictInterval?: boolean
+  /** History (days) to load when the setup is picked, e.g. the longest period for intraday models. */
+  preferredDays?: number
   /** Shown with a "research" badge: evidence for the exact rules is weak or still being tested. */
   research?: boolean
 }
@@ -172,4 +174,4 @@ export function setupToStrategy(setup: Setup, htf?: HtfData): Strategy {
 /** Setups whose signals read funding prints (loaded even when funding costs are switched off). */
 export const needsFunding = (s: Setup) => s.model?.kind === 'fundingCarry' || s.model?.kind === 'carryCrash'
 /** Setups that also trade the spot market of the same symbol. */
-export const needsSpot = (s: Setup) => s.model?.kind === 'fundingCarry'
+export const needsSpot = (s: Setup) => s.model?.kind === 'fundingCarry' || s.model?.kind === 'carryCrash'

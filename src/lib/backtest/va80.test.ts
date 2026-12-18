@@ -73,6 +73,7 @@ describe('Value area 80% rule', () => {
     expect(preset.model).toEqual({ kind: 'va80', ...VA80_FIXED })
     expect(VA80_FIXED).toEqual({ bins: 100, valuePct: 70, barSeconds: 1800 })
     expect(preset.preferredInterval).toBe('30m')
+    expect(preset.preferredDays).toBe(2920)
   })
 
   it('setup below VAL, two closes inside, entry at the next open; target = VAH filled at that price', () => {
