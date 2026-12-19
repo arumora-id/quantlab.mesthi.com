@@ -189,6 +189,7 @@ const MODEL_FIELDS = {
   volTarget: [],
   pairs: [],
   orb: [],
+  intraday: [],
   fabioProxy: [
     ['deltaMin', 0, 1, 0.05],
     ['watch', 1, 120, 1],
@@ -229,7 +230,9 @@ function ModelPanel({ setup, onChange }: { setup: Setup; onChange: (s: Setup) =>
                           ? t.setup.pairsRules
                           : model.kind === 'orb'
                             ? t.setup.orbRules(model.session)
-                            : t.setup.fibSniperRules}
+                            : model.kind === 'intraday'
+                              ? t.setup.intradayRules(model.variant)
+                              : t.setup.fibSniperRules}
       </p>
       <div className="ind-params">
         {fields.map(([key, min, max, step]) => (

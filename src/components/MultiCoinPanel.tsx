@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from 'react'
 import { useI18n } from '../i18n/context'
 import { fetchTopByVolume, type Interval } from '../lib/backtest/binanceFutures'
 import type { MultiCoinData, MultiRequest, MultiResult, Weighting } from '../lib/backtest/multi'
-import { needsDvol, needsFunding, needsSpot, type Setup } from '../lib/backtest/rules'
+import { INTRADAY_COINS, isIntradayPreset, needsDvol, needsFunding, needsSpot, type Setup } from '../lib/backtest/rules'
+import { requiredData } from '../lib/simple'
 import type { XsRequest, XsResult, XsVariant } from '../lib/backtest/xsMomentum'
 import { PAIR_LIST, type PairsPortfolioRequest, type PairsPortfolioResult } from '../lib/backtest/pairsPortfolio'
 import type { XgbXsRequest, XgbXsResult } from '../lib/backtest/xgbXs'
@@ -73,15 +74,20 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
   const pairsBlocked = isPairs && interval !== '1d' && interval !== '1h'
   const [pairsData, setPairsData] = useState<{ data: PairsPortfolioRequest['data']; key: string } | null>(null)
   const chosen = choices.find((s) => s.name === setupName) ?? setup
-  const [top, setTop] = useState(20)
+  // intraday presets default to six large coins instead of the volume ranking
+  const [top, setTop] = useState(() => (isIntradayPreset(setup) ? 0 : 20))
   const [variant, setVariant] = useState<XsVariant>('longOnly')
+  // presets with their own timeframe and history (ORB, 30m intraday) bring their own data
+  const need = !isXs && !isPairs ? requiredData(chosen) : null
+  const runInterval = need?.interval ?? interval
+  const runBars = need?.bars ?? bars
   // what the loaded data was fetched for: another choice may need spot or funding it lacks
   const wantSpot = !isXs && needsSpot(chosen)
   const wantDvol = !isXs && needsDvol(chosen)
   const wantFunding = config.includeFunding !== false || (!isXs && needsFunding(chosen))
-  const needsKey = `${isXs}|${wantSpot}|${wantFunding}|${wantDvol}`
+  const needsKey = `${isXs}|${wantSpot}|${wantFunding}|${wantDvol}|${need ? `${need.interval}:${need.bars}` : ''}`
   const xsBlocked = isXs && interval !== '1d'
-  const [manual, setManual] = useState(currentSymbol)
+  const [manual, setManual] = useState(() => (isIntradayPreset(setup) ? INTRADAY_COINS.join(', ') : currentSymbol))
   const [weighting, setWeighting] = useState<Weighting>(chosen.model?.kind === 'trendEnsemble' ? 'vol' : 'equal')
   const [data, setData] = useState<{ coins: MultiCoinData[]; interval: Interval; needsKey: string } | null>(null)
   const [loading, setLoading] = useState<{ done: number; total: number; symbol: string } | null>(null)
@@ -131,8 +137,8 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
       const listed = top > 0 ? await fetchTopByVolume(top) : []
       const symbols = [...new Set([...listed, ...manual.split(/[\s,;]+/).map(normalize).filter(Boolean)])]
       if (!symbols.length) return
-      if (symbols.length * bars > MAX_TOTAL_BARS) {
-        setError(m.tooMuch((symbols.length * bars).toLocaleString(t.locale)))
+      if (symbols.length * runBars > MAX_TOTAL_BARS) {
+        setError(m.tooMuch((symbols.length * runBars).toLocaleString(t.locale)))
         return
       }
       const coins: (MultiCoinData | null)[] = new Array(symbols.length).fill(null)
@@ -144,7 +150,7 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
         CONCURRENCY,
         async (symbol, i) => {
           try {
-            const candles = await loadKlines(symbol, interval, bars)
+            const candles = await loadKlines(symbol, runInterval, runBars)
             if (candles.length < 50) throw new Error('too few bars')
             let funding = undefined
             if (wantFunding) {
@@ -166,7 +172,7 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
       )
       if (cancelled()) return
       setFailed(bad)
-      setData({ coins: coins.filter((c): c is MultiCoinData => c !== null), interval, needsKey })
+      setData({ coins: coins.filter((c): c is MultiCoinData => c !== null), interval: runInterval, needsKey })
     } catch (e) {
       if (!cancelled()) setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -217,7 +223,9 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
           <h2 id="multi-title">{m.title}</h2>
         </div>
         <small className="muted">{m.intro}</small>
-        <small className="muted">{m.tfNote(`${interval} · ${bars.toLocaleString(t.locale)} bar`)}</small>
+        <small className="muted">
+          {need ? m.presetData(need.interval, need.bars.toLocaleString(t.locale)) : m.tfNote(`${interval} · ${bars.toLocaleString(t.locale)} bar`)}
+        </small>
         <div className="multi-form">
           <label className="field">
             <span>{m.setupLabel}</span>
@@ -227,6 +235,11 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
               onChange={(e) => {
                 setSetupName(e.target.value)
                 if (e.target.value === XS_ID || e.target.value === XGB_ID) setTop(50)
+                const picked = choices.find((x) => x.name === e.target.value)
+                if (picked && isIntradayPreset(picked)) {
+                  setTop(0)
+                  setManual(INTRADAY_COINS.join(', '))
+                }
               }}
             >
               <optgroup label={t.xs.perCoin}>
@@ -636,6 +649,8 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
                     <th scope="col">{t.compare.dd}</th>
                     <th scope="col">{t.compare.pf}</th>
                     <th scope="col">{t.compare.trades}</th>
+                    <th scope="col">{m.avgTrade}</th>
+                    {rows.some((r) => r.orbAvgR !== undefined) && <th scope="col">{m.avgR}</th>}
                     <th scope="col">{t.metrics.funding}</th>
                     {rows.some((r) => r.va80) && <th scope="col">{t.va80.hitShort}</th>}
                     <th scope="col">{m.bars}</th>
@@ -659,6 +674,10 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
                           </span>
                         )}
                       </td>
+                      <td className={`num ${tone(r.full.avgTradeReturn)}`}>{r.full.trades ? pct(r.full.avgTradeReturn, 3) : '—'}</td>
+                      {rows.some((x) => x.orbAvgR !== undefined) && (
+                        <td className={`num ${tone(r.orbAvgR ?? 0)}`}>{r.orbAvgR !== undefined && r.full.trades ? `${fixed(r.orbAvgR, 3)} R` : '—'}</td>
+                      )}
                       <td className={`num ${tone(r.full.fundingNet)}`}>{fixed(r.full.fundingNet)}</td>
                       {rows.some((x) => x.va80) && (
                         <td className="num">{r.va80 ? `${r.va80.hits} / ${r.va80.confirmed}${r.va80.confirmed ? ` (${plainPct(r.va80.hits / r.va80.confirmed, 0)})` : ''}` : '—'}</td>

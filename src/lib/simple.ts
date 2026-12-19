@@ -1,4 +1,5 @@
 import type { Interval } from './backtest/binanceFutures'
+import type { Setup } from './backtest/rules'
 import type { Metrics } from './backtest/types'
 
 export const MAX_BARS = 50_000
@@ -33,4 +34,13 @@ export function verdictOf(m: Pick<Metrics, 'trades' | 'totalReturn' | 'benchmark
   if (m.trades === 0) return 'noTrades'
   if (m.totalReturn <= 0) return 'loss'
   return m.totalReturn >= m.benchmarkReturn ? 'beat' : 'profitBehind'
+}
+
+/**
+ * Data a setup needs when it is fixed to one timeframe and names its history (e.g. two years of 5m bars
+ * for the opening range breakout): loaded automatically, so nobody has to type the bar count. Null otherwise.
+ */
+export function requiredData(setup: Setup): { interval: Interval; bars: number; days: number } | null {
+  if (!setup.strictInterval || !setup.preferredInterval || !setup.preferredDays) return null
+  return { interval: setup.preferredInterval, bars: barsFor(setup.preferredInterval, setup.preferredDays), days: setup.preferredDays }
 }

@@ -452,4 +452,32 @@ export const PRESETS: Setup[] = [
       exitShort: none(),
     }),
   ),
+  {
+    // Padyšák & Vojtko (2022): crypto returns concentrate in the last UTC hours; long 22:00 → 24:00 UTC
+    name: 'Jam 22–24 UTC long (Padyšák & Vojtko 2022)',
+    research: true,
+    preferredInterval: '30m',
+    strictInterval: true,
+    preferredDays: 730,
+    model: { kind: 'intraday', variant: 'h22', barSeconds: 1_800 },
+    indicators: [],
+    entryLong: none(),
+    exitLong: none(),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  {
+    // Shen, Urquhart & Wang (2022): the first half-hour's sign predicts the last half-hour of the UTC day
+    name: 'Momentum setengah jam (Shen, Urquhart & Wang 2022)',
+    research: true,
+    preferredInterval: '30m',
+    strictInterval: true,
+    preferredDays: 730,
+    model: { kind: 'intraday', variant: 'hhmom', barSeconds: 1_800 },
+    indicators: [],
+    entryLong: none(),
+    exitLong: none(),
+    entryShort: none(),
+    exitShort: none(),
+  },
 ]

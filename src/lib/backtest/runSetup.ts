@@ -12,6 +12,7 @@ import { runStraddleBacktest } from './straddle'
 import { runVolTargetBacktest } from './volTarget'
 import { pairsParamsFor, runPairsBacktest, type PairLeg } from './pairs'
 import { runOrbBacktest } from './orb'
+import { runIntradayBacktest } from './intraday'
 import { trendEnsembleWeights } from './trendEnsemble'
 import { wkMeansWeights, type WKMeansParams } from './wassersteinKMeans'
 import type { HtfData } from './timeframe'
@@ -50,6 +51,11 @@ export function runSetup(
   pairB?: PairLeg,
 ): BacktestResult {
   const daily = candles.length > 1 && baseSeconds(candles) === 86_400
+  if (setup.model?.kind === 'intraday') {
+    // fixed costs (5 bps + 2 bps per side) and funding; grossConfig removes them. Other timeframes: no plans.
+    const costFree = config.feeBps === 0 && config.slippageBps === 0 && config.includeFunding === false
+    return runIntradayBacktest(candles, setup.model, config.initialCapital, startIndex, funding, costFree)
+  }
   if (setup.model?.kind === 'orb') {
     // fixed costs (5 bps + 2 bps per side) and funding; grossConfig removes them. Other timeframes: no plans.
     const costFree = config.feeBps === 0 && config.slippageBps === 0 && config.includeFunding === false
