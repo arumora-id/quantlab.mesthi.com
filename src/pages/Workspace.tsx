@@ -24,7 +24,7 @@ import { MetricsGrid, TradesTable } from '../components/Results'
 import { RiskPanel } from '../components/RiskPanel'
 import { SetupBuilder } from '../components/SetupBuilder'
 import { SimpleSidebar } from '../components/SimpleSidebar'
-import { barsFor } from '../lib/simple'
+import { barsFor, requiredData } from '../lib/simple'
 import { SimpleSummary } from '../components/SimpleSummary'
 import { useHtfData } from '../components/useHtfData'
 import { BinanceUnreachableError, fetchFuturesKlines, type Interval } from '../lib/backtest/binanceFutures'
@@ -139,6 +139,26 @@ export default function Workspace() {
       }
     }
   }, [])
+
+  // presets fixed to one timeframe with a required history (ORB: 2 years of 5m) load it themselves,
+  // also when a smaller amount is loaded by hand; a failed attempt is not retried in a loop
+  const autoLoadKey = useRef('')
+  useEffect(() => {
+    if (!loaded || loading) return
+    const need = requiredData(setup)
+    if (!need) return
+    if (loaded.interval === need.interval && loaded.bars >= need.bars) {
+      autoLoadKey.current = ''
+      return
+    }
+    const req = { symbol: loaded.symbol, interval: need.interval, bars: need.bars }
+    const key = `${req.symbol}|${req.interval}|${req.bars}`
+    if (autoLoadKey.current === key) return
+    autoLoadKey.current = key
+    setPeriodDays(need.days)
+    setRequest(req)
+    load(req)
+  }, [setup, loaded, loading, load])
 
   // load default market once
   const initial = useRef(request)

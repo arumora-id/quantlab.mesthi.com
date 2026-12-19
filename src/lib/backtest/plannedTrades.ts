@@ -39,8 +39,11 @@ export function runPlannedTrades(
   startIndex = 0,
   forceExit?: boolean[],
   fundingEvents?: FundingEvent[],
-  /** requireCostCover (default true): skip plans whose target does not cover round-trip costs. */
-  opts: { requireCostCover?: boolean } = {},
+  /**
+   * requireCostCover (default true): skip plans whose target does not cover round-trip costs.
+   * notional: size every trade at maxWeight × equity, ignoring the stop distance (for plans without stops).
+   */
+  opts: { requireCostCover?: boolean; notional?: boolean } = {},
 ): BacktestResult {
   const requireCostCover = opts.requireCostCover !== false
   // indexed on the full series: this simulator walks `all` from startIndex
@@ -85,7 +88,7 @@ export function runPlannedTrades(
       const rightSide = plan.side === 1 ? plan.stop < fill && fill < plan.target : plan.stop > fill && fill > plan.target
       if (rightSide && (!requireCostCover || Math.abs(plan.target - fill) / fill > roundTrip) && cash > 0) {
         const perUnitLoss = Math.abs(fill - plan.stop) + (fill + plan.stop) * fee + plan.stop * slip
-        const units = Math.min((cash * p.riskPct) / 100 / perUnitLoss, (p.maxWeight * cash) / fill)
+        const units = opts.notional ? (p.maxWeight * cash) / fill : Math.min((cash * p.riskPct) / 100 / perUnitLoss, (p.maxWeight * cash) / fill)
         const eq = cash
         cash -= units * fill * fee
         pos = { side: plan.side, units, fill, stop: plan.stop, target: plan.target, index: i, eq, funding: 0 }

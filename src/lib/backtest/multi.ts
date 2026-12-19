@@ -39,6 +39,8 @@ export interface CoinRow {
   /** Value area 80% rule: confirmed setups and how many reached the target. */
   va80?: { confirmed: number; hits: number }
   straddle?: { cycles: number; winRate: number; worstCycle: number; avgPremium: number }
+  /** Opening range breakout: average R per trade. */
+  orbAvgR?: number
 }
 
 export interface PortfolioResult {
@@ -96,6 +98,7 @@ export function computeMulti(r: MultiRequest, onProgress?: (done: number, total:
       is,
       ...(res.va80 ? { va80: { confirmed: res.va80.confirmed, hits: res.trades.filter((t) => t.exitReason === 'target').length } } : {}),
       ...(res.straddle ? { straddle: res.straddle } : {}),
+      ...(res.orb ? { orbAvgR: res.orb.avgR } : {}),
     })
     net.push({ symbol: c.symbol, res, oosTime: oosStart !== null ? c.candles[oosStart]?.time ?? null : null })
     onProgress?.(k + 1, total)

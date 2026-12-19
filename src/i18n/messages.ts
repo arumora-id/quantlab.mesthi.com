@@ -139,6 +139,10 @@ const id = {
     maxWeight: 'Bobot maksimum (1 = tanpa leverage)',
     rebalanceBand: 'Rebalance jika bobot berubah >',
     mode: 'Mode',
+    intradayRules: (variant: string): string =>
+      variant === 'h22'
+        ? 'Angka tetap: long dari open bar 22:00 UTC sampai close bar 23:30 UTC (= 24:00), tiap hari, tanpa short; 1x, 5 + 2 bps per sisi, funding jika jatuh di dalam trade.'
+        : 'Angka tetap: tanda bar 00:00–00:30 UTC (close vs open) → posisi searah di bar 23:30–24:00 UTC hari yang sama; bar pertama datar → tidak trade; 1x, 5 + 2 bps per sisi, funding jika jatuh di dalam trade.',
     orbRules: (session: string) =>
       `Angka tetap: sesi ${session === 'ny' ? '09:30–16:00 America/New_York (ikut DST), Senin–Jumat' : '00:00–24:00 UTC, tiap hari'}; candle 5m pertama naik → long, turun → short, sama → tidak trade; masuk di open candle kedua; stop di low/high candle pertama; target = masuk ± 10 × risiko; keluar di close candle terakhir sesi; stop dan target di candle yang sama → stop; open melewati stop → lewati.`,
     pairsRules:
@@ -267,6 +271,8 @@ const id = {
     researchHint: 'Bukti untuk aturan persis ini masih lemah atau sedang diuji. Jangan anggap sudah terbukti.',
     modelNote: (vol: number) =>
       `Model ini mengatur ukuran posisinya sendiri (target volatilitas ${vol}% per tahun, tanpa leverage, hanya beli), jadi leverage, stop loss, dan short tidak dipakai.`,
+    modelNoteIntraday:
+      'Model ini menentukan jam masuk, jam keluar, dan ukurannya sendiri (1x, maksimal 1 trade per hari) dengan biaya tetap 5 bps + slippage 2 bps per sisi dan funding jika jatuh di dalam trade; fee/slippage, leverage, stop loss, dan toggle funding global tidak berlaku. Hanya timeframe 30 menit.',
     modelNoteOrb:
       'Model ini menentukan entry, stop, target, dan ukurannya sendiri (1x, long dan short, maksimal 1 trade per sesi) dengan biaya tetap 5 bps + slippage 2 bps per sisi dan funding jika jatuh di dalam trade; fee/slippage, leverage, stop loss, dan toggle funding global tidak berlaku. Hanya timeframe 5 menit.',
     modelNotePairs:
@@ -364,6 +370,14 @@ const id = {
       'Wasserstein k-means regime (Horvath, Issa & Muguruza 2021)': {
         tag: 'Rezim pasar',
         desc: 'Mengelompokkan tiap 35 hari terakhir menjadi rezim "tenang" atau "bergejolak" berdasarkan bentuk sebaran return-nya (k-means dengan jarak Wasserstein). Beli saat rezim tenang, keluar saat bergejolak. Hanya beli, harian.',
+      },
+      'Jam 22–24 UTC long (Padyšák & Vojtko 2022)': {
+        tag: 'Pola jam',
+        desc: 'Beli setiap hari jam 22:00 UTC dan jual jam 24:00 UTC (dua jam terakhir hari UTC), karena riset menemukan return crypto cenderung terkumpul di jam-jam itu. Hanya beli.',
+      },
+      'Momentum setengah jam (Shen, Urquhart & Wang 2022)': {
+        tag: 'Pola jam',
+        desc: 'Lihat arah 30 menit pertama hari UTC (00:00–00:30). Ikuti arah itu di 30 menit terakhir hari yang sama (23:30–24:00). Long atau short, satu trade per hari.',
       },
       'ORB 5 menit (Zarattini & Aziz 2023) · sesi NY': {
         tag: 'Breakout pembukaan',
@@ -535,6 +549,9 @@ const id = {
     coinsN: (n: number) => `${n} koin`,
     bars: 'Bar',
     empty: 'Pilih koin lalu tekan Jalankan.',
+    presetData: (tf: string, bars: string) => `Preset ini memakai data ${tf} sendiri (${bars} bar per koin), tidak mengikuti data yang dimuat.`,
+    avgTrade: 'Rata-rata return bersih / trade',
+    avgR: 'Rata-rata R',
     tfNote: (tf: string) => `Timeframe dan periode mengikuti data yang dimuat (${tf}). Data timeframe besar untuk filter MTF dibentuk ulang dari candle yang dimuat.`,
   },
   orb: {
@@ -827,6 +844,10 @@ const en: Messages = {
     maxWeight: 'Max weight (1 = no leverage)',
     rebalanceBand: 'Rebalance when weight changes >',
     mode: 'Mode',
+    intradayRules: (variant) =>
+      variant === 'h22'
+        ? 'Fixed numbers: long from the open of the 22:00 UTC bar to the close of the 23:30 UTC bar (= 24:00), every day, no shorts; 1x, 5 + 2 bps per side, funding when a settlement falls inside the trade.'
+        : 'Fixed numbers: the sign of the 00:00–00:30 UTC bar (close vs open) → same-direction position in the 23:30–24:00 UTC bar of the same day; flat first bar → no trade; 1x, 5 + 2 bps per side, funding when a settlement falls inside the trade.',
     orbRules: (session) =>
       `Fixed numbers: session ${session === 'ny' ? '09:30–16:00 America/New_York (follows DST), Monday–Friday' : '00:00–24:00 UTC, every day'}; first 5m candle up → long, down → short, flat → no trade; entry at the second candle’s open; stop at the first candle’s low/high; target = entry ± 10 × risk; exit at the session’s last close; stop and target in the same candle → stop; open beyond the stop → skip.`,
     pairsRules:
@@ -955,6 +976,8 @@ const en: Messages = {
     researchHint: 'Evidence for these exact rules is weak or still being tested. Do not treat it as proven.',
     modelNote: (vol) =>
       `This model sizes its own position (target volatility ${vol}% per year, no leverage, long only), so leverage, stop loss and shorts do not apply.`,
+    modelNoteIntraday:
+      'This model sets its own entry time, exit time and size (1x, at most one trade a day) with a fixed 5 bps fee + 2 bps slippage per side and funding when a settlement falls inside the trade; global fee/slippage, leverage, stop loss and the funding switch do not apply. 30-minute timeframe only.',
     modelNoteOrb:
       'This model sets its own entry, stop, target and size (1x, long and short, at most one trade per session) with a fixed 5 bps fee + 2 bps slippage per side and funding when a settlement falls inside the trade; global fee/slippage, leverage, stop loss and the funding switch do not apply. 5-minute timeframe only.',
     modelNotePairs:
@@ -1052,6 +1075,14 @@ const en: Messages = {
       'Wasserstein k-means regime (Horvath, Issa & Muguruza 2021)': {
         tag: 'Market regime',
         desc: 'Groups every last-35-day window into a "calm" or "turbulent" regime by the shape of its return distribution (k-means with the Wasserstein distance). Long in the calm regime, flat when turbulent. Long only, daily.',
+      },
+      'Jam 22–24 UTC long (Padyšák & Vojtko 2022)': {
+        tag: 'Time of day',
+        desc: 'Buys every day at 22:00 UTC and sells at 24:00 UTC (the last two hours of the UTC day), because research found crypto returns tend to cluster in those hours. Long only.',
+      },
+      'Momentum setengah jam (Shen, Urquhart & Wang 2022)': {
+        tag: 'Time of day',
+        desc: 'Looks at the direction of the first 30 minutes of the UTC day (00:00–00:30) and follows it in the last 30 minutes of the same day (23:30–24:00). Long or short, one trade a day.',
       },
       'ORB 5 menit (Zarattini & Aziz 2023) · sesi NY': {
         tag: 'Opening breakout',
@@ -1223,6 +1254,9 @@ const en: Messages = {
     coinsN: (n) => `${n} coin${n === 1 ? '' : 's'}`,
     bars: 'Bars',
     empty: 'Choose coins and press Run.',
+    presetData: (tf, bars) => `This preset uses its own ${tf} data (${bars} bars per coin), not the loaded data.`,
+    avgTrade: 'Average net return / trade',
+    avgR: 'Average R',
     tfNote: (tf) => `Timeframe and period follow the loaded data (${tf}). Higher-timeframe data for MTF filters is rebuilt from the loaded candles.`,
   },
   orb: {
