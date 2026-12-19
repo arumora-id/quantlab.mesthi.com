@@ -130,5 +130,10 @@ describe('walk-forward and portfolios', () => {
     const r2 = computeXgbXs({ coins, config: { ...cfg, feeBps: 50 }, oosPct: 30, trials: 1 })
     expect(r2.longOnly.metrics.finalEquity).toBeCloseTo(r.longOnly.metrics.finalEquity, 9)
     expect(r.longOnly.robustness.flags[0].code).toBe('survivorship')
+    // the universe's order (e.g. today's volume ranking) must not change anything
+    const shuffled = [...coins].reverse()
+    const r3 = computeXgbXs({ coins: shuffled, config: cfg, oosPct: 30, trials: 1 })
+    expect(r3.longOnly.metrics.finalEquity).toBe(r.longOnly.metrics.finalEquity)
+    expect(r3.longShort.metrics.finalEquity).toBe(r.longShort.metrics.finalEquity)
   }, 60_000)
 })

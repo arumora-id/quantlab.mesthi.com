@@ -240,7 +240,10 @@ export function xgbTargets(coins: XsCoin[], scores: Map<number, Map<number, numb
   return out
 }
 
-export function computeXgbXs(r: XgbXsRequest, onProgress?: (done: number, total: number) => void): XgbXsResult {
+export function computeXgbXs(req: XgbXsRequest, onProgress?: (done: number, total: number) => void): XgbXsResult {
+  // a fixed coin order: the training rows (and so the row subsample) must not depend on the order the
+  // universe arrived in (e.g. today's volume ranking)
+  const r = { ...req, coins: [...req.coins].sort((a, b) => a.symbol.localeCompare(b.symbol)) }
   const tl = timeline(r.coins)
   const T = tl.times.length
   const cap = r.config.initialCapital
