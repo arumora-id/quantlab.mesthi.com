@@ -49,6 +49,14 @@ export function RiskPanel({ value, onChange, oosPct, onOosChange }: Props) {
         />
         {t.risk.allowShort}
       </label>
+      <label className="check" title={t.risk.fundingHint}>
+        <input
+          type="checkbox"
+          checked={value.includeFunding !== false}
+          onChange={(e) => onChange({ ...value, includeFunding: e.target.checked })}
+        />
+        {t.risk.funding}
+      </label>
       <label className="field">
         <span>{t.risk.oos(oosPct)}</span>
         <input type="range" min={0} max={50} step={5} value={oosPct} onChange={(e) => onOosChange(Number(e.target.value))} />

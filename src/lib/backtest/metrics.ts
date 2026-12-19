@@ -38,6 +38,14 @@ export function computeMetrics(
   const grossWin = wins.reduce((a, t) => a + t.pnl, 0)
   const grossLoss = trades.filter((t) => t.pnl < 0).reduce((a, t) => a - t.pnl, 0)
 
+  let fundingPaid = 0
+  let fundingReceived = 0
+  for (const t of trades) {
+    const f = t.funding ?? 0
+    if (f < 0) fundingPaid -= f
+    else fundingReceived += f
+  }
+
   return {
     totalReturn,
     benchmarkReturn,
@@ -52,5 +60,8 @@ export function computeMetrics(
       : 0,
     exposure: n ? barsInMarket / n : 0,
     finalEquity,
+    fundingPaid,
+    fundingReceived,
+    fundingNet: fundingReceived - fundingPaid,
   }
 }

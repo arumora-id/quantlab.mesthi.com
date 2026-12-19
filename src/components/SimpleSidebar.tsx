@@ -3,15 +3,15 @@ import { useI18n } from '../i18n/context'
 import type { Interval } from '../lib/backtest/binanceFutures'
 import type { Setup } from '../lib/backtest/rules'
 import type { BacktestConfig } from '../lib/backtest/types'
-import { barsFor, isCapped } from '../lib/simple'
+import { barsFor, isCapped, maxBarsFor } from '../lib/simple'
 import type { DataRequest } from './DataPanel'
 import { NumberField } from './NumberField'
 import { PairPicker } from './PairPicker'
 import { modelNote } from './modelNote'
 import { usePerpetualSymbols } from './usePerpetualSymbols'
 
-const TIMEFRAMES: Interval[] = ['1d', '4h', '1h', '15m', '1m']
-const PERIOD_DAYS = [182, 365, 730, 1460]
+const TIMEFRAMES: Interval[] = ['1d', '4h', '1h', '30m', '15m', '5m', '1m']
+const PERIOD_DAYS = [182, 365, 730, 1460, 2920]
 const LEVERAGES = [1, 2, 3, 5, 10]
 const STOPS = [0, 3, 5, 10]
 
@@ -104,7 +104,7 @@ export function SimpleSidebar({
             onChange={(d) => setData({}, d)}
             render={(d) => t.simple.periods[d] ?? `${d}`}
           />
-          {capped && <small className="muted">{t.simple.capped}</small>}
+          {capped && <small className="muted">{t.simple.capped(maxBarsFor(interval).toLocaleString(t.locale))}</small>}
         </div>
         {loadedInfo && <small className="muted">{loadedInfo}</small>}
       </section>
@@ -125,7 +125,9 @@ export function SimpleSidebar({
                 className="strategy-card"
                 onClick={() => {
                   onPreset(p)
-                  if (p.preferredInterval && p.preferredInterval !== interval) setData({ interval: p.preferredInterval })
+                  const days = p.preferredDays ?? periodDays
+                  if ((p.preferredInterval && p.preferredInterval !== interval) || days !== periodDays)
+                    setData({ interval: p.preferredInterval ?? interval }, days)
                 }}
               >
                 <span className="strategy-head">
@@ -160,6 +162,14 @@ export function SimpleSidebar({
             value={config.initialCapital}
             onChange={(initialCapital) => onConfig({ ...config, initialCapital })}
           />
+        </label>
+        <label className="check" title={t.risk.fundingHint}>
+          <input
+            type="checkbox"
+            checked={config.includeFunding !== false}
+            onChange={(e) => onConfig({ ...config, includeFunding: e.target.checked })}
+          />
+          {t.risk.funding}
         </label>
         {setup.model ? (
           <p className="alert info" style={{ margin: 0 }}>

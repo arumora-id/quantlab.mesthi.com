@@ -180,6 +180,15 @@ const MODEL_FIELDS = {
     ['maxWeight', 0.1, 20, 0.1],
     ['tickBps', 0.1, 20, 0.1],
   ],
+  // fixed specification: nothing to edit
+  wkmeans: [],
+  fundingCarry: [],
+  carryCrash: [],
+  va80: [],
+  straddle: [],
+  volTarget: [],
+  pairs: [],
+  orb: [],
   fabioProxy: [
     ['deltaMin', 0, 1, 0.05],
     ['watch', 1, 120, 1],
@@ -204,7 +213,23 @@ function ModelPanel({ setup, onChange }: { setup: Setup; onChange: (s: Setup) =>
           ? `${t.setup.modelLookbacks}: ${model.lookbacks.join(', ')}`
           : model.kind === 'fabioProxy'
             ? `${t.setup.mode}: ${model.mode}`
-            : t.setup.fibSniperRules}
+            : model.kind === 'wkmeans'
+              ? t.setup.wkmeansRules
+              : model.kind === 'fundingCarry'
+                ? t.setup.fundingCarryRules
+                : model.kind === 'carryCrash'
+                  ? t.setup.carryCrashRules
+                  : model.kind === 'va80'
+                    ? t.setup.va80Rules
+                    : model.kind === 'straddle'
+                      ? t.setup.straddleRules
+                      : model.kind === 'volTarget'
+                        ? t.setup.volTargetRules
+                        : model.kind === 'pairs'
+                          ? t.setup.pairsRules
+                          : model.kind === 'orb'
+                            ? t.setup.orbRules(model.session)
+                            : t.setup.fibSniperRules}
       </p>
       <div className="ind-params">
         {fields.map(([key, min, max, step]) => (

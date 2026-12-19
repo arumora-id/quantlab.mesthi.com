@@ -4,6 +4,13 @@ import type { Interval } from './binanceFutures'
 import type { FabioParams } from './fabioProxy'
 import type { FibSniperParams } from './fibSniper'
 import type { TrendEnsembleParams } from './trendEnsemble'
+import type { CarryCrashParams, FundingCarryParams } from './carry'
+import type { StraddleParams } from './straddle'
+import type { PairsParams } from './pairs'
+import type { OrbParams } from './orb'
+import type { VolTargetParams } from './volTarget'
+import type { Va80Params } from './va80'
+import type { WKMeansParams } from './wassersteinKMeans'
 import type { Candle, Position, Strategy } from './types'
 
 /** One configured indicator in a setup, e.g. EMA(200) as "ema1". */
@@ -38,6 +45,14 @@ export type SetupModel =
   | ({ kind: 'trendEnsemble'; rebalanceBand: number } & TrendEnsembleParams)
   | ({ kind: 'fabioProxy' } & FabioParams)
   | ({ kind: 'fibSniper' } & FibSniperParams)
+  | ({ kind: 'wkmeans' } & WKMeansParams)
+  | ({ kind: 'fundingCarry' } & FundingCarryParams)
+  | ({ kind: 'carryCrash' } & CarryCrashParams)
+  | ({ kind: 'va80' } & Va80Params)
+  | ({ kind: 'straddle' } & StraddleParams)
+  | ({ kind: 'volTarget' } & VolTargetParams)
+  | { kind: 'pairs'; symbolB: string; daily: PairsParams; hourly: PairsParams }
+  | ({ kind: 'orb' } & OrbParams)
 
 export interface Setup {
   name: string
@@ -50,6 +65,12 @@ export interface Setup {
   model?: SetupModel
   /** Chart timeframe the setup is designed for; Simple mode switches to it when the setup is picked. */
   preferredInterval?: Interval
+  /** Only meaningful on exactly `preferredInterval` (other timeframes are N/A, not just much coarser ones). */
+  strictInterval?: boolean
+  /** History (days) to load when the setup is picked, e.g. the longest period for intraday models. */
+  preferredDays?: number
+  /** The only timeframes where the setup is defined (others are N/A). */
+  allowedIntervals?: Interval[]
   /** Shown with a "research" badge: evidence for the exact rules is weak or still being tested. */
   research?: boolean
 }
@@ -159,3 +180,12 @@ export function setupToStrategy(setup: Setup, htf?: HtfData): Strategy {
     },
   }
 }
+
+/** Setups whose signals read funding prints (loaded even when funding costs are switched off). */
+export const needsFunding = (s: Setup) => s.model?.kind === 'fundingCarry' || s.model?.kind === 'carryCrash'
+/** Setups that also trade the spot market of the same symbol. */
+/** Setups priced with Deribit's DVOL index (BTC and ETH only). */
+export const needsDvol = (s: Setup) => s.model?.kind === 'straddle'
+/** Pairs trading: the second coin (B) of the pair, when the setup is a pair. */
+export const pairSymbolB = (s: Setup) => (s.model?.kind === 'pairs' ? s.model.symbolB : null)
+export const needsSpot = (s: Setup) => s.model?.kind === 'fundingCarry' || s.model?.kind === 'carryCrash'

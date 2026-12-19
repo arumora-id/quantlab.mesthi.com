@@ -1,3 +1,4 @@
+import type { FundingEvent } from './funding'
 import { runPlannedTrades, type CostConfig, type PlannedTrade } from './plannedTrades'
 import { LONDON_OPEN, NEW_YORK_OPEN, sessionMask } from './sessions'
 import { baseSeconds } from './timeframe'
@@ -147,11 +148,17 @@ function pickLvn(prof: VolumeProfile, close: number, side: 1 | -1): [number, num
 }
 
 /** Runs the plans: risk-sized, one position at a time, stop before target inside a candle, flat at the window's end. */
-export function runFabioBacktest(all: Candle[], p: FabioParams, cost: CostConfig, startIndex = 0): BacktestResult {
+export function runFabioBacktest(
+  all: Candle[],
+  p: FabioParams,
+  cost: CostConfig,
+  startIndex = 0,
+  funding?: FundingEvent[],
+): BacktestResult {
   const { last: windowEnd } = sessionMask(
     all.map((x) => x.time),
     baseSeconds(all),
     p.mode === 'trend' ? NEW_YORK_OPEN : LONDON_OPEN,
   )
-  return runPlannedTrades(all, fabioPlans(all, p), p, cost, startIndex, windowEnd)
+  return runPlannedTrades(all, fabioPlans(all, p), p, cost, startIndex, windowEnd, funding)
 }

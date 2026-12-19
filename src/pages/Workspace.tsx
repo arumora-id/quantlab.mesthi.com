@@ -2,6 +2,20 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { useAuth } from '../auth/context'
 import { EquityChart, PriceChart, type LegendItem } from '../components/charts'
 import { ComparePanel } from '../components/ComparePanel'
+import { MultiCoinPanel } from '../components/MultiCoinPanel'
+import { RobustnessPanel } from '../components/RobustnessPanel'
+import { Va80Stats } from '../components/Va80Stats'
+import { useFunding } from '../components/useFunding'
+import { useSpot } from '../components/useSpot'
+import { useDvol } from '../components/useDvol'
+import { usePairLeg } from '../components/usePairLeg'
+import { PairLegPanel } from '../components/PairLegPanel'
+import { PairsStats } from '../components/PairsStats'
+import { OrbStats } from '../components/OrbStats'
+import { StraddleStats } from '../components/StraddleStats'
+import { VolTargetStats } from '../components/VolTargetStats'
+import { dvolCurrency } from '../lib/backtest/deribit'
+import { isNarratorOwner } from '../lib/narrate'
 import { DataPanel, type DataRequest } from '../components/DataPanel'
 import { Icon } from '../components/Icon'
 import { LangSwitch } from '../components/LangSwitch'
@@ -13,12 +27,12 @@ import { SimpleSidebar } from '../components/SimpleSidebar'
 import { barsFor } from '../lib/simple'
 import { SimpleSummary } from '../components/SimpleSummary'
 import { useHtfData } from '../components/useHtfData'
-import { BinanceUnreachableError, fetchFuturesKlines } from '../lib/backtest/binanceFutures'
+import { BinanceUnreachableError, fetchFuturesKlines, type Interval } from '../lib/backtest/binanceFutures'
 import type { RunRequest, RunResult } from '../lib/backtest/compute'
 import { StatusBar } from '../components/StatusBar'
 import { useWorkerTask } from '../components/useWorkerTask'
 import { PRESETS } from '../lib/backtest/presets'
-import type { Setup } from '../lib/backtest/rules'
+import { needsDvol, needsSpot, pairSymbolB, type Setup } from '../lib/backtest/rules'
 import type { BacktestConfig, Candle } from '../lib/backtest/types'
 import { date } from '../lib/format'
 import { deleteSetup, loadSetups, saveSetup } from '../lib/setupsStore'
@@ -32,11 +46,13 @@ const DEFAULT_CONFIG: BacktestConfig = {
   leverage: 1,
   stopLossPct: 0,
   takeProfitPct: 0,
+  includeFunding: true,
 }
 
-type View = 'backtest' | 'compare'
+type View = 'backtest' | 'compare' | 'multi'
 type Mode = 'simple' | 'pro'
 const MODE_KEY = 'quantlab.mode'
+const TRIALS_KEY = 'quantlab.trials'
 const DEFAULT_DAYS = 1460
 
 export default function Workspace() {
@@ -77,6 +93,21 @@ export default function Workspace() {
   const [saved, setSaved] = useState<Setup[]>(() => loadSetups(email))
   const [config, setConfig] = useState<BacktestConfig>(DEFAULT_CONFIG)
   const [oosPct, setOosPct] = useState(30)
+  /** Only the owner's account sees the AI review (the server enforces it with a token). */
+  const [aiOwner, setAiOwner] = useState(false)
+  useEffect(() => {
+    let live = true
+    isNarratorOwner(email).then((ok) => live && setAiOwner(ok), () => live && setAiOwner(false))
+    return () => {
+      live = false
+    }
+  }, [email])
+  /** Setups tried so far (deflated Sharpe); defaults to everything the Compare tab runs. */
+  const [trials, setTrialsState] = useState(() => Number(localStorage.getItem(TRIALS_KEY)) || PRESETS.length + loadSetups(email).length)
+  const setTrials = (n: number) => {
+    localStorage.setItem(TRIALS_KEY, String(n))
+    setTrialsState(n)
+  }
   const [legend, setLegend] = useState<LegendItem[]>([])
   const abort = useRef<AbortController | null>(null)
 
@@ -122,22 +153,57 @@ export default function Workspace() {
   const oosStart = oosPct > 0 && candles.length ? Math.floor(candles.length * (1 - oosPct / 100)) : null
   const htfSetups = useMemo(() => [dSetup, ...PRESETS, ...saved], [dSetup, saved])
   const { htf, loading: htfLoading } = useHtfData(loaded?.symbol ?? null, candles, htfSetups)
+  // always loaded: carry presets read funding for their signal even when funding costs are off
+  const funding = useFunding(loaded?.symbol ?? null, candles, true)
+  // spot leg of the delta-neutral carry (daily presets only; also run by Compare on daily data)
+  const daily = loaded?.interval === '1d'
+  const spotWanted = daily && (needsSpot(dSetup) || view === 'compare')
+  const spot = useSpot(loaded?.symbol ?? null, candles.length, spotWanted)
+  // Deribit DVOL for the short straddle (BTC / ETH daily; also run by Compare)
+  const hasDvol = !!loaded && dvolCurrency(loaded.symbol) !== null
+  const dvolWanted = daily && hasDvol && (needsDvol(dSetup) || view === 'compare')
+  const dvol = useDvol(loaded?.symbol ?? null, candles, dvolWanted)
+  // coin B of a pairs setup (Compare runs the pairs preset with its own coin B)
+  const presetPairB = pairSymbolB(PRESETS.find((p) => p.model?.kind === 'pairs')!)
+  const legSymbol = pairSymbolB(dSetup) ?? (view === 'compare' ? presetPairB : null)
+  const legSame = !!legSymbol && legSymbol === loaded?.symbol
+  const pairLeg = usePairLeg(legSame ? null : legSymbol, loaded?.interval ?? null, loaded?.bars ?? 0, !!legSymbol && !!loaded)
+  // memoised: a fresh object every render would restart the backtest worker in a loop
+  const pairB = useMemo(() => (pairLeg.leg && legSymbol ? { ...pairLeg.leg, symbol: legSymbol } : undefined), [pairLeg.leg, legSymbol])
+  const waitLeg = !!pairSymbolB(dSetup) && pairLeg.loading
 
   // the backtest runs on a Web Worker: the page stays responsive and shows progress while it computes
   const runPayload = useMemo<RunRequest | null>(
-    () => (candles.length ? { candles, setup: dSetup, config: dConfig, oosStart, htf } : null),
-    [candles, dSetup, dConfig, oosStart, htf],
+    () =>
+      candles.length && !funding.loading && !(needsSpot(dSetup) && daily && spot.loading) && !(needsDvol(dSetup) && dvolWanted && dvol.loading) && !waitLeg
+        ? {
+            candles,
+            setup: dSetup,
+            config: dConfig,
+            oosStart,
+            htf,
+            funding: funding.events,
+            interval: loaded?.interval ?? null,
+            trials,
+            spot: needsSpot(dSetup) ? spot.candles : undefined,
+            dvol: needsDvol(dSetup) ? dvol.points : undefined,
+            pairB: pairSymbolB(dSetup) ? pairB : undefined,
+          }
+        : null,
+    [candles, dSetup, dConfig, oosStart, htf, funding.events, funding.loading, loaded?.interval, trials, spot.candles, spot.loading, daily, dvol.points, dvol.loading, dvolWanted, pairB, waitLeg],
   )
   const run = useWorkerTask<RunRequest, RunResult>('run', runPayload)
   const computed = run.result
   const shown = run.source // the exact inputs behind `computed`
-  const busy = loading || htfLoading || run.busy
+  const busy = loading || htfLoading || funding.loading || run.busy
   const statusText = loading
     ? loadProgress && loadProgress.loaded > 0
       ? t.status.data(loadProgress.loaded.toLocaleString(t.locale), loadProgress.total.toLocaleString(t.locale))
       : t.status.dataStart
     : htfLoading
       ? t.status.htf
+      : funding.loading
+        ? t.status.funding
       : run.busy
         ? t.status.compute
         : null
@@ -180,6 +246,9 @@ export default function Workspace() {
           </button>
           <button type="button" className="btn btn-sm btn-ghost" aria-pressed={view === 'compare'} title={t.ws.compareHint} onClick={() => setView('compare')}>
             {t.ws.compare}
+          </button>
+          <button type="button" className="btn btn-sm btn-ghost" aria-pressed={view === 'multi'} title={t.ws.multiHint} onClick={() => setView('multi')}>
+            {t.ws.multi}
           </button>
         </nav>
         <span className="spacer" />
@@ -234,7 +303,7 @@ export default function Workspace() {
           )}
         </aside>
 
-        <main className="main" ref={mainRef} tabIndex={-1} aria-label={view === 'compare' ? t.compare.title : t.ws.backtest}>
+        <main className="main" ref={mainRef} tabIndex={-1} aria-label={view === 'compare' ? t.compare.title : view === 'multi' ? t.multi.title : t.ws.backtest}>
           {errorText && (
             <div className="alert error error-row" role="alert">
               <span>{errorText}</span>
@@ -245,6 +314,22 @@ export default function Workspace() {
           )}
           {statusText && view === 'backtest' && <StatusBar text={statusText} progress={statusProgress} />}
           {run.error && <div className="alert error" role="alert">{t.status.failed(run.error)}</div>}
+          {funding.failed && view !== 'multi' && <div className="alert info">{t.status.fundingFailed}</div>}
+          {view === 'backtest' && setup.model?.kind === 'pairs' && loaded && (
+            <PairLegPanel
+              symbolA={loaded.symbol}
+              symbolB={setup.model.symbolB}
+              onPick={(symbolB) => setSetup((s) => (s.model?.kind === 'pairs' ? { ...s, model: { ...s.model, symbolB } } : s))}
+              status={legSame ? 'same' : pairLeg.loading ? 'loading' : pairLeg.failed ? 'failed' : 'ok'}
+            />
+          )}
+          {view === 'backtest' && daily && needsDvol(dSetup) && !hasDvol && (
+            <div className="alert info">{t.status.dvolMissing(loaded?.symbol ?? '')}</div>
+          )}
+          {view === 'backtest' && daily && needsDvol(dSetup) && dvol.failed && <div className="alert info">{t.status.dvolFailed}</div>}
+          {view === 'backtest' && daily && needsSpot(dSetup) && spot.failed && (
+            <div className="alert info">{t.status.spotFailed(loaded?.symbol ?? '')}</div>
+          )}
 
           {computed && shown && view === 'backtest' && (
             <div className={`results${busy ? ' stale' : ''}`} aria-busy={busy}>
@@ -252,8 +337,26 @@ export default function Workspace() {
               {mode === 'simple' ? (
                 <SimpleSummary result={computed.result} oos={computed.oos} oosPct={oosPct} capital={shown.config.initialCapital} />
               ) : (
-                <MetricsGrid m={computed.result.metrics} oos={computed.oos} oosPct={oosPct} />
+                <MetricsGrid m={computed.result.metrics} oos={computed.oos} oosPct={oosPct} fundingOn={shown.config.includeFunding !== false} />
               )}
+              {computed.result.va80 && <Va80Stats r={computed.result} />}
+              {computed.result.straddle && <StraddleStats r={computed.result} volMatchedBH={computed.robustness.stats.volMatchedBH} />}
+              {shown.setup.model?.kind === 'volTarget' && <VolTargetStats r={computed.result} />}
+              {computed.result.pairs && <PairsStats r={computed.result} />}
+              {computed.result.orb && <OrbStats r={computed.result} />}
+              <RobustnessPanel
+                report={computed.robustness}
+                trials={trials}
+                onTrials={setTrials}
+                narrate={aiOwner ? {
+                  mode: 'single',
+                  setupName: shown.setup.name,
+                  symbol: loaded?.symbol,
+                  interval: loaded?.interval,
+                  bars: shown.candles.length,
+                  metrics: computed.result.metrics,
+                } : undefined}
+              />
               <section className="card chart-card" aria-labelledby="price-title">
                 <div className="panel-head">
                   <h2 id="price-title">
@@ -317,10 +420,39 @@ export default function Workspace() {
               oosStart={oosStart}
               presets={PRESETS}
               saved={saved}
+              funding={funding.events}
+              spot={spot.candles}
+              dvol={dvol.points}
+              pairB={pairB}
+              interval={loaded?.interval ?? null}
               onLoad={(s) => {
                 setSetup(structuredClone(s))
                 setView('backtest')
               }}
+              onLoadAt={(s, tf: Interval) => {
+                setSetup(structuredClone(s))
+                const days = s.preferredDays ?? periodDays
+                setPeriodDays(days)
+                const req = { ...request, interval: tf, bars: barsFor(tf, days) }
+                setRequest(req)
+                load(req)
+                setView('backtest')
+              }}
+            />
+          )}
+          {loaded && view === 'multi' && (
+            <MultiCoinPanel
+              setup={dSetup}
+              presets={PRESETS}
+              saved={saved}
+              interval={loaded.interval}
+              bars={loaded.bars}
+              currentSymbol={loaded.symbol}
+              config={dConfig}
+              oosPct={oosPct}
+              trials={trials}
+              onTrials={setTrials}
+              aiOwner={aiOwner}
             />
           )}
           <p className="muted" style={{ fontSize: 12, margin: 0 }}>

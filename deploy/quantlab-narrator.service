@@ -1,0 +1,27 @@
+# QuantLab AI review (server/narrator.mjs): `claude -p` with no tools, behind quantlab nginx /api/narrate.
+# Install (user unit, linger already on for this account):
+#   mkdir -p ~/.config/systemd/user && cp deploy/quantlab-narrator.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now quantlab-narrator
+# Token (only the owner's browser has it): ~/.config/quantlab-narrator.env, mode 600, one line
+#   NARRATOR_TOKEN=<random>   e.g.  umask 077; printf 'NARRATOR_TOKEN=%s\n' "$(openssl rand -hex 24)" > ~/.config/quantlab-narrator.env
+# Logs: journalctl --user -u quantlab-narrator -f
+[Unit]
+Description=QuantLab narrator (claude -p) on the ai-engineer_default gateway
+After=network-online.target docker.service
+
+[Service]
+EnvironmentFile=%h/.config/quantlab-narrator.env
+Environment=NARRATOR_HOST=172.18.0.1
+Environment=NARRATOR_PORT=8791
+Environment=NARRATOR_MODEL=claude-opus-5-5
+Environment=NARRATOR_CLAUDE=/home/ubuntu/.local/bin/claude
+Environment=NARRATOR_PER_HOUR=30
+Environment=NARRATOR_PER_DAY=200
+ExecStart=/home/ubuntu/.nvm/versions/node/v26.6.0/bin/node /home/ubuntu/ai-project/quantlab.mesthi.com/server/narrator.mjs
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

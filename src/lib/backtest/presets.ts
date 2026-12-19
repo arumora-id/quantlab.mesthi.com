@@ -1,5 +1,11 @@
 import type { Condition, Operand, Setup } from './rules'
 import { ZARATTINI_LOOKBACKS } from './trendEnsemble'
+import { CARRY_CRASH_FIXED, FUNDING_CARRY_FIXED } from './carry'
+import { STRADDLE_FIXED } from './straddle'
+import { VOL_TARGET_FIXED } from './volTarget'
+import { PAIRS_1D, PAIRS_1H } from './pairs'
+import { VA80_FIXED } from './va80'
+import { WKMEANS_FIXED } from './wassersteinKMeans'
 
 const close: Operand = { kind: 'price', field: 'close' }
 const num = (value: number): Operand => ({ kind: 'number', value })
@@ -297,4 +303,153 @@ export const PRESETS: Setup[] = [
     entryShort: all({ left: close, op: 'crossesAbove', right: ind('bb', 'upper') }),
     exitShort: all({ left: close, op: '<', right: ind('bb', 'middle') }),
   },
+  {
+    // Connors & Alvarez (2009), "Short Term Trading Strategies That Work": RSI(2) pullback in a
+    // long-term uptrend. Exact published numbers, not optimised. Evidence is from US equities.
+    name: 'Connors RSI(2) (Connors & Alvarez 2009)',
+    research: true,
+    preferredInterval: '1d',
+    indicators: [
+      { id: 'rsi2', defId: 'rsi', params: { length: 2, source: 0 } },
+      { id: 'sma200', defId: 'sma', params: { length: 200, source: 0 } },
+      { id: 'sma5', defId: 'sma', params: { length: 5, source: 0 } },
+    ],
+    entryLong: all({ left: ind('rsi2'), op: '<', right: num(10) }, { left: close, op: '>', right: ind('sma200') }),
+    exitLong: all({ left: close, op: '>', right: ind('sma5') }),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  {
+    // Rule-based proxy for Moreira & Muir (2017), "Volatility-Managed Portfolios": hold only while
+    // short-term volatility (ATR 14) is below its longer baseline (ATR 100). The paper scales exposure
+    // continuously by inverse variance; this on/off switch is QuantLab's simplification.
+    name: 'Volatility Regime ATR 14/100 (Moreira & Muir 2017 idea)',
+    research: true,
+    preferredInterval: '1d',
+    indicators: [
+      { id: 'atr14', defId: 'atr', params: { length: 14 } },
+      { id: 'atr100', defId: 'atr', params: { length: 100 } },
+    ],
+    entryLong: all({ left: ind('atr14'), op: '<', right: ind('atr100') }),
+    exitLong: all({ left: ind('atr14'), op: '>', right: ind('atr100') }),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  {
+    // Horvath, Issa & Muguruza (2021): Wasserstein k-means on rolling log-return distributions;
+    // long in the calm regime, flat otherwise. Fixed numbers, see wassersteinKMeans.ts.
+    name: 'Wasserstein k-means regime (Horvath, Issa & Muguruza 2021)',
+    research: true,
+    preferredInterval: '1d',
+    strictInterval: true,
+    model: { kind: 'wkmeans', ...WKMEANS_FIXED },
+    indicators: [],
+    entryLong: none(),
+    exitLong: none(),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  {
+    // Christin et al. (2022); Schmeling, Schrimpf & Todorov (2023): long spot + short perp of equal
+    // value (1x) while the 7-day funding mean is positive. Needs the spot market of the same symbol.
+    name: 'Funding carry delta-neutral (Christin et al. 2022; Schmeling, Schrimpf & Todorov 2023)',
+    research: true,
+    preferredInterval: '1d',
+    strictInterval: true,
+    model: { kind: 'fundingCarry', ...FUNDING_CARRY_FIXED },
+    indicators: [],
+    entryLong: none(),
+    exitLong: none(),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  {
+    // Schmeling, Schrimpf & Todorov (2023): crowded carry (very high funding) precedes crashes;
+    // the delta-neutral carry position, flat while the 7-day funding mean is above its own trailing
+    // 90th percentile. Needs the spot market of the same symbol.
+    name: 'Carry crash filter delta-neutral (Schmeling, Schrimpf & Todorov 2023)',
+    research: true,
+    preferredInterval: '1d',
+    strictInterval: true,
+    model: { kind: 'carryCrash', ...CARRY_CRASH_FIXED },
+    indicators: [],
+    entryLong: none(),
+    exitLong: none(),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  {
+    // Dalton, Mind Over Markets: an open outside yesterday's value area that gets back inside
+    // (two 30m closes) tends to rotate to the other side. Fixed numbers, see va80.ts.
+    name: 'Value area 80% rule (Dalton, Mind Over Markets)',
+    research: true,
+    preferredInterval: '30m',
+    strictInterval: true,
+    // the longest history the app loads at 30m (Binance perps start in 2019)
+    preferredDays: 2920,
+    model: { kind: 'va80', ...VA80_FIXED },
+    indicators: [],
+    entryLong: none(),
+    exitLong: none(),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  {
+    // Short volatility: sell a 30-day ATM straddle every 30 days at Black-Scholes prices with σ from
+    // Deribit's DVOL index (minus 1 vol point). BTCUSDT / ETHUSDT daily only. See straddle.ts.
+    name: 'Short straddle bulanan (Black-Scholes, σ = DVOL)',
+    research: true,
+    preferredInterval: '1d',
+    strictInterval: true,
+    model: { kind: 'straddle', ...STRADDLE_FIXED },
+    indicators: [],
+    entryLong: none(),
+    exitLong: none(),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  {
+    // Moreira & Muir (2017); Harvey et al. (2018): scale a long position to a 12% annual volatility
+    // target from the last 30 daily returns, never above 100%. See volTarget.ts.
+    name: 'Vol targeting 12% long-only (Moreira & Muir 2017; Harvey et al. 2018)',
+    research: true,
+    preferredInterval: '1d',
+    strictInterval: true,
+    model: { kind: 'volTarget', ...VOL_TARGET_FIXED },
+    indicators: [],
+    entryLong: none(),
+    exitLong: none(),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  {
+    // Gatev, Goetzmann & Rouwenhorst (2006); Fil & Kristoufek (2020): Engle-Granger cointegration
+    // pairs on log prices, z-score entries at ±2. Coin A = the loaded pair, coin B chosen here.
+    name: 'Pairs trading kointegrasi (Gatev et al. 2006; Fil & Kristoufek 2020)',
+    research: true,
+    preferredInterval: '1d',
+    allowedIntervals: ['1d', '1h'],
+    model: { kind: 'pairs', symbolB: 'BTCUSDT', daily: { ...PAIRS_1D }, hourly: { ...PAIRS_1H } },
+    indicators: [],
+    entryLong: none(),
+    exitLong: none(),
+    entryShort: none(),
+    exitShort: none(),
+  },
+  ...(['ny', 'utc'] as const).map(
+    (session): Setup => ({
+      // Zarattini & Aziz (2023): the first 5-minute candle's direction, stop at its far end, 10R target
+      name: `ORB 5 menit (Zarattini & Aziz 2023) · ${session === 'ny' ? 'sesi NY' : 'sesi UTC'}`,
+      research: true,
+      preferredInterval: '5m',
+      strictInterval: true,
+      preferredDays: 730,
+      model: { kind: 'orb', session, barSeconds: 300, targetR: 10 },
+      indicators: [],
+      entryLong: none(),
+      exitLong: none(),
+      entryShort: none(),
+      exitShort: none(),
+    }),
+  ),
 ]
