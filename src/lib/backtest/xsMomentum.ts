@@ -54,13 +54,13 @@ export interface XsResult {
   start: number | null
 }
 
-interface Timeline {
+export interface Timeline {
   times: number[]
   /** index[k].get(time) = bar index in coin k. */
   index: Map<number, number>[]
 }
 
-function timeline(coins: XsCoin[]): Timeline {
+export function timeline(coins: XsCoin[]): Timeline {
   const times = [...new Set(coins.flatMap((c) => c.candles.map((x) => x.time)))].sort((a, b) => a - b)
   return { times, index: coins.map((c) => new Map(c.candles.map((x, i) => [x.time, i]))) }
 }
@@ -102,7 +102,7 @@ export function xsMomTargets(coins: XsCoin[], variant: XsVariant | 'benchmark', 
   return out
 }
 
-interface SimOut {
+export interface SimOut {
   equity: EquityPoint[]
   trades: Trade[]
   turnover: number
@@ -113,7 +113,7 @@ interface SimOut {
 }
 
 /** Units-based portfolio simulation: targets decided at close t are traded at the open of t + 1. */
-function simulate(coins: XsCoin[], tl: Timeline, targets: Map<number, Map<number, number>>, cfg: BacktestConfig, applyFunding: boolean, costs: boolean): SimOut {
+export function simulate(coins: XsCoin[], tl: Timeline, targets: Map<number, Map<number, number>>, cfg: BacktestConfig, applyFunding: boolean, costs: boolean): SimOut {
   const fee = costs ? cfg.feeBps / 10_000 : 0
   const slip = costs ? cfg.slippageBps / 10_000 : 0
   const n = coins.length

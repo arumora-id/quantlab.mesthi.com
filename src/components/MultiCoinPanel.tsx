@@ -5,6 +5,7 @@ import type { MultiCoinData, MultiRequest, MultiResult, Weighting } from '../lib
 import { needsDvol, needsFunding, needsSpot, type Setup } from '../lib/backtest/rules'
 import type { XsRequest, XsResult, XsVariant } from '../lib/backtest/xsMomentum'
 import { PAIR_LIST, type PairsPortfolioRequest, type PairsPortfolioResult } from '../lib/backtest/pairsPortfolio'
+import type { XgbXsRequest, XgbXsResult } from '../lib/backtest/xgbXs'
 import type { Candle } from '../lib/backtest/types'
 import type { FundingEvent } from '../lib/backtest/funding'
 import type { BacktestConfig } from '../lib/backtest/types'
@@ -23,6 +24,8 @@ const TOP_OPTIONS = [0, 10, 20, 30, 50]
 const XS_ID = '__xsmom'
 /** Select value of the fixed 7-pair cointegration portfolio. */
 const PAIRS_ID = '__pairs'
+/** Select value of the cross-sectional XGBoost model. */
+const XGB_ID = '__xgb'
 const CONCURRENCY = 3
 /** Total candles across coins held in memory and sent to the worker. */
 const MAX_TOTAL_BARS = 1_500_000
@@ -64,7 +67,8 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
   const m = t.multi
   const choices = useMemo(() => [setup, ...presets.filter((p) => p.name !== setup.name), ...saved.filter((p) => p.name !== setup.name)], [setup, presets, saved])
   const [setupName, setSetupName] = useState(setup.name)
-  const isXs = setupName === XS_ID
+  const isXgb = setupName === XGB_ID
+  const isXs = setupName === XS_ID || isXgb
   const isPairs = setupName === PAIRS_ID
   const pairsBlocked = isPairs && interval !== '1d' && interval !== '1h'
   const [pairsData, setPairsData] = useState<{ data: PairsPortfolioRequest['data']; key: string } | null>(null)
@@ -180,8 +184,8 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
     [data, fits, isXs, isPairs, chosen, config, oosPct, weighting, trials],
   )
   const xsPayload = useMemo<XsRequest | null>(
-    () => (data && fits && isXs && data.interval === '1d' ? { coins: data.coins, config, oosPct, trials } : null),
-    [data, fits, isXs, config, oosPct, trials],
+    () => (data && fits && isXs && !isXgb && data.interval === '1d' ? { coins: data.coins, config, oosPct, trials } : null),
+    [data, fits, isXs, isXgb, config, oosPct, trials],
   )
   const pairsPayload = useMemo<PairsPortfolioRequest | null>(() => {
     const preset = presets.find((p) => p.model?.kind === 'pairs')
@@ -193,8 +197,15 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
   const pairsRes = isPairs ? pairsTask.result : null
   const task = useWorkerTask<MultiRequest, MultiResult>('multi', payload)
   const xs = useWorkerTask<XsRequest, XsResult>('xsmom', xsPayload)
+  const xgbPayload = useMemo<XgbXsRequest | null>(
+    () => (data && fits && isXgb && data.interval === '1d' ? { coins: data.coins, config, oosPct, trials } : null),
+    [data, fits, isXgb, config, oosPct, trials],
+  )
+  const xgb = useWorkerTask<XgbXsRequest, XgbXsResult>('xgb', xgbPayload)
+  const xgbRes = isXgb && fits ? xgb.result : null
+  const xgbPort = xgbRes ? xgbRes[variant] : null
   const res = !isXs && !isPairs && fits ? task.result : null
-  const xsRes = isXs && fits ? xs.result : null
+  const xsRes = isXs && !isXgb && fits ? xs.result : null
   const xsPort = xsRes ? xsRes[variant] : null
   const sum = res?.summary
   const rows = res ? [...res.rows].sort((a, b) => b.full.totalReturn - a.full.totalReturn) : []
@@ -212,10 +223,10 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
             <span>{m.setupLabel}</span>
             <select
               className="input"
-              value={isXs ? XS_ID : chosen.name}
+              value={isXgb ? XGB_ID : isXs ? XS_ID : isPairs ? PAIRS_ID : chosen.name}
               onChange={(e) => {
                 setSetupName(e.target.value)
-                if (e.target.value === XS_ID) setTop(50)
+                if (e.target.value === XS_ID || e.target.value === XGB_ID) setTop(50)
               }}
             >
               <optgroup label={t.xs.perCoin}>
@@ -228,6 +239,7 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
               <optgroup label={t.xs.portfolioGroup}>
                 <option value={XS_ID}>{t.xs.name}</option>
                 <option value={PAIRS_ID}>{t.pairs.portfolioName}</option>
+                <option value={XGB_ID}>{t.xgb.name}</option>
               </optgroup>
             </select>
           </label>
@@ -268,7 +280,7 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
                 {m.cancel}
               </button>
             ) : (
-              <button type="button" className="btn btn-primary" onClick={start} disabled={task.busy || xs.busy || pairsTask.busy || xsBlocked || pairsBlocked}>
+              <button type="button" className="btn btn-primary" onClick={start} disabled={task.busy || xs.busy || pairsTask.busy || xgb.busy || xsBlocked || pairsBlocked}>
                 {m.run}
               </button>
             )}
@@ -277,7 +289,9 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
         {loading && (
           <StatusBar text={t.status.multiData(loading.done, loading.total, loading.symbol)} progress={loading.done / loading.total} />
         )}
-        {isXs && <small className="muted">{t.xs.rules}</small>}
+        {isXs && <small className="muted">{isXgb ? t.xgb.rules : t.xs.rules}</small>}
+        {xgb.busy && !loading && <StatusBar text={t.xgb.training(xgb.progress?.done ?? 0, xgb.progress?.total ?? 0)} progress={xgb.progress ? xgb.progress.done / Math.max(1, xgb.progress.total) : null} />}
+        {xgb.error && <div className="alert error" role="alert">{t.status.failed(xgb.error)}</div>}
         {isXs && <p className="alert warn-box" style={{ margin: 0 }}>{t.xs.survivorship}</p>}
         {xsBlocked && <p className="alert info" style={{ margin: 0 }}>{t.xs.needsDaily}</p>}
         {isPairs && <small className="muted">{t.setup.pairsRules} {PAIR_LIST.map(([a, b]) => `${a.replace('USDT', '')}/${b.replace('USDT', '')}`).join(', ')}.</small>}
@@ -296,8 +310,108 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
         {error && <div className="alert error" role="alert">{error}</div>}
         {task.error && <div className="alert error" role="alert">{t.status.failed(task.error)}</div>}
         {failed.length > 0 && <p className="alert info" style={{ margin: 0 }}>{m.failedCoins(failed.join(', '))}</p>}
-        {!res && !xsRes && !pairsRes && !loading && !task.busy && !xs.busy && !pairsTask.busy && <p className="empty">{m.empty}</p>}
+        {!res && !xsRes && !pairsRes && !xgbRes && !loading && !task.busy && !xs.busy && !pairsTask.busy && !xgb.busy && <p className="empty">{m.empty}</p>}
       </section>
+
+      {xgbRes && xgbPort && (
+        <div className={`results${xgb.busy ? ' stale' : ''}`} aria-busy={xgb.busy}>
+          <section className="card chart-card" aria-labelledby="xgb-sum">
+            <div className="panel-head">
+              <h2 id="xgb-sum">
+                {t.xgb.name} · {m.coinsN(xgbRes.coins)}
+              </h2>
+            </div>
+            <small className="muted">
+              {t.xgb.meta(xgbRes.models, xgbRes.firstTrade !== null ? day(xgbRes.firstTrade, t.locale) : '—', xgbRes.accuracy !== null ? plainPct(xgbRes.accuracy) : '—')}
+            </small>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">{t.xs.table}</th>
+                    <th scope="col">{t.compare.ret}</th>
+                    <th scope="col">{t.metrics.cagr}</th>
+                    <th scope="col">{t.compare.sharpe}</th>
+                    <th scope="col">{t.compare.dd}</th>
+                    {oosPct > 0 && <th scope="col">{t.compare.oos}</th>}
+                    <th scope="col">{t.metrics.funding}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(
+                    [
+                      [t.xs.longOnly, xgbRes.longOnly.metrics, xgbRes.longOnly.oos, true],
+                      [t.xs.longShort, xgbRes.longShort.metrics, xgbRes.longShort.oos, true],
+                      [t.xgb.benchmark, xgbRes.benchmark.metrics, null, false],
+                    ] as const
+                  ).map(([label, mm, oo, isStrat]) => (
+                    <tr key={label}>
+                      <td>{label}</td>
+                      <td className={`num ${tone(mm.totalReturn)}`}>{pct(mm.totalReturn)}</td>
+                      <td className={`num ${tone(mm.cagr)}`}>{pct(mm.cagr)}</td>
+                      <td className="num">{fixed(mm.sharpe)}</td>
+                      <td className="num down">{plainPct(mm.maxDrawdown)}</td>
+                      {oosPct > 0 && <td className={`num ${tone(oo?.totalReturn ?? 0)}`}>{oo ? pct(oo.totalReturn) : '—'}</td>}
+                      <td className={`num ${tone(mm.fundingNet)}`}>{isStrat ? fixed(mm.fundingNet) : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <small className="muted">{t.xgb.note}</small>
+          </section>
+
+          <RobustnessPanel report={xgbPort.robustness} trials={trials} onTrials={onTrials} idSuffix="-xgb" />
+
+          <section className="card chart-card" aria-labelledby="xgb-eq">
+            <div className="panel-head">
+              <h2 id="xgb-eq">
+                {variant === 'longOnly' ? t.xs.longOnly : t.xs.longShort} · {pct(xgbPort.metrics.totalReturn)} · Sharpe {fixed(xgbPort.metrics.sharpe)} · DD{' '}
+                {plainPct(xgbPort.metrics.maxDrawdown)}
+              </h2>
+            </div>
+            <div className="legend">
+              <span>
+                <i style={{ background: 'var(--color-up)' }} />
+                {variant === 'longOnly' ? t.xs.longOnly : t.xs.longShort}
+              </span>
+              <span>
+                <i style={{ background: 'var(--chart-bench)' }} />
+                {t.xgb.benchmark}
+              </span>
+            </div>
+            <EquityChart equity={xgbPort.equity} />
+          </section>
+
+          <section className="card chart-card" aria-labelledby="xgb-blocks">
+            <div className="panel-head">
+              <h2 id="xgb-blocks">{t.xgb.blocks}</h2>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">{t.xgb.block}</th>
+                    <th scope="col">{t.xs.longOnly}</th>
+                    <th scope="col">{t.xs.longShort}</th>
+                    <th scope="col">{t.xgb.benchmark}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {xgbRes.blocks.map((b) => (
+                    <tr key={b.label}>
+                      <td>{b.label}</td>
+                      <td className={`num ${tone(b.longOnly)}`}>{pct(b.longOnly)}</td>
+                      <td className={`num ${tone(b.longShort)}`}>{pct(b.longShort)}</td>
+                      <td className={`num ${tone(b.benchmark)}`}>{pct(b.benchmark)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
 
       {pairsRes && (
         <div className={`results${pairsTask.busy ? ' stale' : ''}`} aria-busy={pairsTask.busy}>

@@ -525,6 +525,17 @@ const id = {
     empty: 'Pilih koin lalu tekan Jalankan.',
     tfNote: (tf: string) => `Timeframe dan periode mengikuti data yang dimuat (${tf}). Data timeframe besar untuk filter MTF dibentuk ulang dari candle yang dimuat.`,
   },
+  xgb: {
+    name: 'XGBoost lintas koin (Jaquart, Köpke & Weinhardt 2022)',
+    rules:
+      'Angka tetap: koin ikut setelah 60 bar; 13 fitur (return log 1–60 bar, std 20 bar, RSI 14, rasio volume 5/20, funding terakhir dan rata-rata 7 bar) jadi persentil lintas koin per hari; label = return open t+1 → t+2 di atas median hari itu; latih dengan hari ≤ t−2, latih ulang tiap 30 hari, model pertama setelah 365 hari; 300 pohon, kedalaman 3, η 0,05, subsample 0,8, colsample 0,8, min_child_weight 10, seed 0. Top 10% long (long-short: + bawah 10% short, 0,5 per sisi), dipegang open t+1 → t+2; biaya 7 bps × perubahan bobot; funding atas bobot.',
+    training: (done: number, total: number) => `Melatih model walk-forward ${done} / ${total}…`,
+    meta: (models: number, first: string, acc: string) => `${models} model walk-forward · trade pertama ${first} · akurasi arah out-of-sample ${acc}`,
+    benchmark: 'Bobot sama Top 50',
+    note: 'Gradient boosting gaya XGBoost (hist, logistic) yang ditulis ulang untuk browser; pohonnya tidak identik dengan library xgboost karena generator acak berbeda (diuji: AUC dan pilihan top 10% setara dengan xgboost beda seed). Universe = Top 50 hari ini, jadi ada bias survivorship.',
+    blocks: 'Hasil per blok 6 bulan',
+    block: 'Blok',
+  },
   pairs: {
     legTitle: 'Koin B (pasangan)',
     legLabel: (a: string) => `Koin A = ${a} (data yang dimuat). Koin B:`,
@@ -1179,6 +1190,17 @@ const en: Messages = {
     bars: 'Bars',
     empty: 'Choose coins and press Run.',
     tfNote: (tf) => `Timeframe and period follow the loaded data (${tf}). Higher-timeframe data for MTF filters is rebuilt from the loaded candles.`,
+  },
+  xgb: {
+    name: 'Cross-coin XGBoost (Jaquart, Köpke & Weinhardt 2022)',
+    rules:
+      'Fixed numbers: coins join after 60 bars; 13 features (log returns 1–60 bars, 20-bar std, RSI 14, 5/20 volume ratio, last funding and 7-bar mean) as daily cross-sectional percentiles; label = open t+1 → t+2 return above that day’s median; train on days <= t−2, retrain every 30 days, first model after 365 days; 300 trees, depth 3, η 0.05, subsample 0.8, colsample 0.8, min_child_weight 10, seed 0. Long the top 10% (long-short: + short the bottom 10%, 0.5 per side), held open t+1 → t+2; cost 7 bps × weight change; funding on the weights.',
+    training: (done, total) => `Training walk-forward model ${done} / ${total}…`,
+    meta: (models, first, acc) => `${models} walk-forward models · first trade ${first} · out-of-sample direction accuracy ${acc}`,
+    benchmark: 'Equal weight Top 50',
+    note: 'XGBoost-style gradient boosting (hist, logistic) rewritten for the browser; trees are not identical to the xgboost library because the random generator differs (tested: AUC and top-10% picks on par with xgboost under another seed). The universe is today’s Top 50, so there is survivorship bias.',
+    blocks: 'Results per 6-month block',
+    block: 'Block',
   },
   pairs: {
     legTitle: 'Coin B (pair)',
