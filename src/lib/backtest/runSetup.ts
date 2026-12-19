@@ -11,6 +11,7 @@ import type { DvolPoint } from './deribit'
 import { runStraddleBacktest } from './straddle'
 import { runVolTargetBacktest } from './volTarget'
 import { pairsParamsFor, runPairsBacktest, type PairLeg } from './pairs'
+import { runOrbBacktest } from './orb'
 import { trendEnsembleWeights } from './trendEnsemble'
 import { wkMeansWeights, type WKMeansParams } from './wassersteinKMeans'
 import type { HtfData } from './timeframe'
@@ -49,6 +50,11 @@ export function runSetup(
   pairB?: PairLeg,
 ): BacktestResult {
   const daily = candles.length > 1 && baseSeconds(candles) === 86_400
+  if (setup.model?.kind === 'orb') {
+    // fixed costs (5 bps + 2 bps per side) and funding; grossConfig removes them. Other timeframes: no plans.
+    const costFree = config.feeBps === 0 && config.slippageBps === 0 && config.includeFunding === false
+    return runOrbBacktest(candles, setup.model, config.initialCapital, startIndex, funding, costFree)
+  }
   if (setup.model?.kind === 'pairs') {
     // fixed costs (5 bps + 2 bps per leg per side) and funding on both legs; grossConfig removes them
     const costFree = config.feeBps === 0 && config.slippageBps === 0 && config.includeFunding === false

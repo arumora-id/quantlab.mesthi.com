@@ -8,7 +8,9 @@ import type { Candle } from './types'
  * proxy is not configured (the host then answers with HTML instead of JSON).
  */
 export const DEFAULT_BASES = ['/api/binance/fapi/v1', 'https://fapi.binance.com/fapi/v1']
-const MAX_LIMIT = 1500
+// Binance weights klines by size: 100-499 bars = 2, 500-1000 = 5, 1001-1500 = 10. 1000 per request costs
+// 25% less weight per bar than 1500, which matters because the proxy shares one IP budget (2400/min).
+const MAX_LIMIT = 1000
 const FUNDING_LIMIT = 1000
 
 export const INTERVALS = ['1d', '12h', '8h', '4h', '1h', '30m', '15m', '5m', '1m'] as const

@@ -10,7 +10,7 @@ import { PairPicker } from './PairPicker'
 import { modelNote } from './modelNote'
 import { usePerpetualSymbols } from './usePerpetualSymbols'
 
-const TIMEFRAMES: Interval[] = ['1d', '4h', '1h', '30m', '15m', '1m']
+const TIMEFRAMES: Interval[] = ['1d', '4h', '1h', '30m', '15m', '5m', '1m']
 const PERIOD_DAYS = [182, 365, 730, 1460, 2920]
 const LEVERAGES = [1, 2, 3, 5, 10]
 const STOPS = [0, 3, 5, 10]

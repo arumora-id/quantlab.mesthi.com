@@ -11,6 +11,7 @@ import { useDvol } from '../components/useDvol'
 import { usePairLeg } from '../components/usePairLeg'
 import { PairLegPanel } from '../components/PairLegPanel'
 import { PairsStats } from '../components/PairsStats'
+import { OrbStats } from '../components/OrbStats'
 import { StraddleStats } from '../components/StraddleStats'
 import { VolTargetStats } from '../components/VolTargetStats'
 import { dvolCurrency } from '../lib/backtest/deribit'
@@ -342,6 +343,7 @@ export default function Workspace() {
               {computed.result.straddle && <StraddleStats r={computed.result} volMatchedBH={computed.robustness.stats.volMatchedBH} />}
               {shown.setup.model?.kind === 'volTarget' && <VolTargetStats r={computed.result} />}
               {computed.result.pairs && <PairsStats r={computed.result} />}
+              {computed.result.orb && <OrbStats r={computed.result} />}
               <RobustnessPanel
                 report={computed.robustness}
                 trials={trials}

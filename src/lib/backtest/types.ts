@@ -102,4 +102,6 @@ export interface BacktestResult {
   straddle?: { cycles: number; winRate: number; worstCycle: number; avgPremium: number }
   /** Pairs trading: exits by reason, average holding (bars), bars where both legs were evaluated. */
   pairs?: { trades: number; exits: Record<'zero' | 'stop' | 'time' | 'end', number>; avgHold: number; evaluated: number }
+  /** Opening range breakout: sessions, trades, average R and exits by reason. */
+  orb?: { sessions: number; trades: number; avgR: number; targets: number; stops: number; sessionEnds: number }
 }

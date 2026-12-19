@@ -7,6 +7,7 @@ import type { TrendEnsembleParams } from './trendEnsemble'
 import type { CarryCrashParams, FundingCarryParams } from './carry'
 import type { StraddleParams } from './straddle'
 import type { PairsParams } from './pairs'
+import type { OrbParams } from './orb'
 import type { VolTargetParams } from './volTarget'
 import type { Va80Params } from './va80'
 import type { WKMeansParams } from './wassersteinKMeans'
@@ -51,6 +52,7 @@ export type SetupModel =
   | ({ kind: 'straddle' } & StraddleParams)
   | ({ kind: 'volTarget' } & VolTargetParams)
   | { kind: 'pairs'; symbolB: string; daily: PairsParams; hourly: PairsParams }
+  | ({ kind: 'orb' } & OrbParams)
 
 export interface Setup {
   name: string

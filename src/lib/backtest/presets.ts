@@ -436,4 +436,20 @@ export const PRESETS: Setup[] = [
     entryShort: none(),
     exitShort: none(),
   },
+  ...(['ny', 'utc'] as const).map(
+    (session): Setup => ({
+      // Zarattini & Aziz (2023): the first 5-minute candle's direction, stop at its far end, 10R target
+      name: `ORB 5 menit (Zarattini & Aziz 2023) · ${session === 'ny' ? 'sesi NY' : 'sesi UTC'}`,
+      research: true,
+      preferredInterval: '5m',
+      strictInterval: true,
+      preferredDays: 730,
+      model: { kind: 'orb', session, barSeconds: 300, targetR: 10 },
+      indicators: [],
+      entryLong: none(),
+      exitLong: none(),
+      entryShort: none(),
+      exitShort: none(),
+    }),
+  ),
 ]

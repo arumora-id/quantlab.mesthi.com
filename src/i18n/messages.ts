@@ -139,6 +139,8 @@ const id = {
     maxWeight: 'Bobot maksimum (1 = tanpa leverage)',
     rebalanceBand: 'Rebalance jika bobot berubah >',
     mode: 'Mode',
+    orbRules: (session: string) =>
+      `Angka tetap: sesi ${session === 'ny' ? '09:30–16:00 America/New_York (ikut DST), Senin–Jumat' : '00:00–24:00 UTC, tiap hari'}; candle 5m pertama naik → long, turun → short, sama → tidak trade; masuk di open candle kedua; stop di low/high candle pertama; target = masuk ± 10 × risiko; keluar di close candle terakhir sesi; stop dan target di candle yang sama → stop; open melewati stop → lewati.`,
     pairsRules:
       'Angka tetap: OLS log A = α + β·log B pada L bar terakhir; masuk saat |z| ≥ 2 jika p-value Engle-Granger < 0,05 dan half-life 1–HL_MAX bar; bobot A 1/(1+|β|), B |β|/(1+|β|); keluar saat z beku melewati 0, |z| ≥ 4, atau min(ceil(2·half-life), MAX_HOLD) bar. 1d: L 90, HL_MAX 30, MAX_HOLD 30. 1h: L 720, HL_MAX 72, MAX_HOLD 168.',
     volTargetRules:
@@ -251,7 +253,7 @@ const id = {
     step2: '2. Pilih strategi',
     step3: '3. Modal & risiko',
     candle: 'Satu candle =',
-    timeframes: { '1d': '1 hari', '4h': '4 jam', '1h': '1 jam', '30m': '30 menit', '15m': '15 menit', '1m': '1 menit' } as Record<string, string>,
+    timeframes: { '1d': '1 hari', '4h': '4 jam', '1h': '1 jam', '30m': '30 menit', '15m': '15 menit', '5m': '5 menit', '1m': '1 menit' } as Record<string, string>,
     period: 'Periode uji',
     periods: { 182: '6 bulan', 365: '1 tahun', 730: '2 tahun', 1460: '4 tahun', 2920: '8 tahun (maks.)' } as Record<number, string>,
     capped: (n: string) => `Dibatasi ${n} candle terakhir.`,
@@ -265,6 +267,8 @@ const id = {
     researchHint: 'Bukti untuk aturan persis ini masih lemah atau sedang diuji. Jangan anggap sudah terbukti.',
     modelNote: (vol: number) =>
       `Model ini mengatur ukuran posisinya sendiri (target volatilitas ${vol}% per tahun, tanpa leverage, hanya beli), jadi leverage, stop loss, dan short tidak dipakai.`,
+    modelNoteOrb:
+      'Model ini menentukan entry, stop, target, dan ukurannya sendiri (1x, long dan short, maksimal 1 trade per sesi) dengan biaya tetap 5 bps + slippage 2 bps per sisi dan funding jika jatuh di dalam trade; fee/slippage, leverage, stop loss, dan toggle funding global tidak berlaku. Hanya timeframe 5 menit.',
     modelNotePairs:
       'Model ini memegang dua kaki sendiri (A dan B, total 1x, tanpa leverage) dengan biaya tetap 5 bps + slippage 2 bps per kaki per sisi dan funding di kedua kaki; fee/slippage, leverage, stop loss, dan toggle funding global tidak berlaku. Koin A = pair yang dimuat, koin B dipilih di panel "Koin B". Timeframe 1d atau 1h.',
     modelNoteVolTarget:
@@ -360,6 +364,14 @@ const id = {
       'Wasserstein k-means regime (Horvath, Issa & Muguruza 2021)': {
         tag: 'Rezim pasar',
         desc: 'Mengelompokkan tiap 35 hari terakhir menjadi rezim "tenang" atau "bergejolak" berdasarkan bentuk sebaran return-nya (k-means dengan jarak Wasserstein). Beli saat rezim tenang, keluar saat bergejolak. Hanya beli, harian.',
+      },
+      'ORB 5 menit (Zarattini & Aziz 2023) · sesi NY': {
+        tag: 'Breakout pembukaan',
+        desc: 'Ikuti arah candle 5 menit pertama setelah bursa New York buka (09:30 waktu NY). Stop di ujung lain candle itu, target 10 kali risiko, tutup saat sesi selesai (16:00). Long dan short, hari kerja saja.',
+      },
+      'ORB 5 menit (Zarattini & Aziz 2023) · sesi UTC': {
+        tag: 'Breakout pembukaan',
+        desc: 'Ikuti arah candle 5 menit pertama hari UTC (00:00). Stop di ujung lain candle itu, target 10 kali risiko, tutup di akhir hari UTC. Long dan short, tiap hari.',
       },
       'Pairs trading kointegrasi (Gatev et al. 2006; Fil & Kristoufek 2020)': {
         tag: 'Dua koin',
@@ -524,6 +536,16 @@ const id = {
     bars: 'Bar',
     empty: 'Pilih koin lalu tekan Jalankan.',
     tfNote: (tf: string) => `Timeframe dan periode mengikuti data yang dimuat (${tf}). Data timeframe besar untuk filter MTF dibentuk ulang dari candle yang dimuat.`,
+  },
+  orb: {
+    title: 'Statistik ORB',
+    sessions: 'Sesi',
+    trades: 'Trade',
+    avgR: 'Rata-rata R per trade',
+    targets: 'Kena target (10R)',
+    stops: 'Kena stop',
+    sessionEnds: 'Tutup akhir sesi',
+    note: 'R = (harga keluar − harga masuk) / risiko, searah posisi; risiko = open candle kedua − stop. Hari libur bursa AS tidak dikecualikan (crypto tetap diperdagangkan).',
   },
   xgb: {
     name: 'XGBoost lintas koin (Jaquart, Köpke & Weinhardt 2022)',
@@ -805,6 +827,8 @@ const en: Messages = {
     maxWeight: 'Max weight (1 = no leverage)',
     rebalanceBand: 'Rebalance when weight changes >',
     mode: 'Mode',
+    orbRules: (session) =>
+      `Fixed numbers: session ${session === 'ny' ? '09:30–16:00 America/New_York (follows DST), Monday–Friday' : '00:00–24:00 UTC, every day'}; first 5m candle up → long, down → short, flat → no trade; entry at the second candle’s open; stop at the first candle’s low/high; target = entry ± 10 × risk; exit at the session’s last close; stop and target in the same candle → stop; open beyond the stop → skip.`,
     pairsRules:
       'Fixed numbers: OLS log A = α + β·log B on the last L bars; enter at |z| >= 2 if the Engle-Granger p-value < 0.05 and the half-life is 1–HL_MAX bars; weights A 1/(1+|β|), B |β|/(1+|β|); exit when the frozen z crosses 0, |z| >= 4, or after min(ceil(2·half-life), MAX_HOLD) bars. 1d: L 90, HL_MAX 30, MAX_HOLD 30. 1h: L 720, HL_MAX 72, MAX_HOLD 168.',
     volTargetRules:
@@ -917,7 +941,7 @@ const en: Messages = {
     step2: '2. Choose a strategy',
     step3: '3. Capital & risk',
     candle: 'One candle =',
-    timeframes: { '1d': '1 day', '4h': '4 hours', '1h': '1 hour', '30m': '30 min', '15m': '15 min', '1m': '1 min' },
+    timeframes: { '1d': '1 day', '4h': '4 hours', '1h': '1 hour', '30m': '30 min', '15m': '15 min', '5m': '5 min', '1m': '1 min' },
     period: 'Test period',
     periods: { 182: '6 months', 365: '1 year', 730: '2 years', 1460: '4 years', 2920: '8 years (max)' },
     capped: (n) => `Limited to the last ${n} candles.`,
@@ -931,6 +955,8 @@ const en: Messages = {
     researchHint: 'Evidence for these exact rules is weak or still being tested. Do not treat it as proven.',
     modelNote: (vol) =>
       `This model sizes its own position (target volatility ${vol}% per year, no leverage, long only), so leverage, stop loss and shorts do not apply.`,
+    modelNoteOrb:
+      'This model sets its own entry, stop, target and size (1x, long and short, at most one trade per session) with a fixed 5 bps fee + 2 bps slippage per side and funding when a settlement falls inside the trade; global fee/slippage, leverage, stop loss and the funding switch do not apply. 5-minute timeframe only.',
     modelNotePairs:
       'This model holds two legs of its own (A and B, 1x in total, no leverage) with a fixed 5 bps fee + 2 bps slippage per leg per side and funding on both legs; global fee/slippage, leverage, stop loss and the funding switch do not apply. Coin A = the loaded pair, coin B is chosen in the "Coin B" panel. 1d or 1h timeframe.',
     modelNoteVolTarget:
@@ -1026,6 +1052,14 @@ const en: Messages = {
       'Wasserstein k-means regime (Horvath, Issa & Muguruza 2021)': {
         tag: 'Market regime',
         desc: 'Groups every last-35-day window into a "calm" or "turbulent" regime by the shape of its return distribution (k-means with the Wasserstein distance). Long in the calm regime, flat when turbulent. Long only, daily.',
+      },
+      'ORB 5 menit (Zarattini & Aziz 2023) · sesi NY': {
+        tag: 'Opening breakout',
+        desc: 'Follows the direction of the first 5-minute candle after the New York open (09:30 NY time). Stop at that candle’s other end, target 10 times the risk, flat at the session close (16:00). Long and short, weekdays only.',
+      },
+      'ORB 5 menit (Zarattini & Aziz 2023) · sesi UTC': {
+        tag: 'Opening breakout',
+        desc: 'Follows the direction of the first 5-minute candle of the UTC day (00:00). Stop at that candle’s other end, target 10 times the risk, flat at the end of the UTC day. Long and short, every day.',
       },
       'Pairs trading kointegrasi (Gatev et al. 2006; Fil & Kristoufek 2020)': {
         tag: 'Two coins',
@@ -1190,6 +1224,16 @@ const en: Messages = {
     bars: 'Bars',
     empty: 'Choose coins and press Run.',
     tfNote: (tf) => `Timeframe and period follow the loaded data (${tf}). Higher-timeframe data for MTF filters is rebuilt from the loaded candles.`,
+  },
+  orb: {
+    title: 'ORB statistics',
+    sessions: 'Sessions',
+    trades: 'Trades',
+    avgR: 'Average R per trade',
+    targets: 'Target hit (10R)',
+    stops: 'Stopped out',
+    sessionEnds: 'Closed at session end',
+    note: 'R = (exit − entry) / risk in the trade’s direction; risk = second candle open − stop. US market holidays are not excluded (crypto keeps trading).',
   },
   xgb: {
     name: 'Cross-coin XGBoost (Jaquart, Köpke & Weinhardt 2022)',
