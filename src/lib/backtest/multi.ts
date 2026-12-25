@@ -41,6 +41,8 @@ export interface CoinRow {
   straddle?: { cycles: number; winRate: number; worstCycle: number; avgPremium: number }
   /** Opening range breakout: average R per trade. */
   orbAvgR?: number
+  /** Grid martingale: finished cycles, cycles stopped out, deepest level reached. */
+  grid?: { cycles: number; stops: number; deepestLevel: number; openCycle: boolean }
 }
 
 export interface PortfolioResult {
@@ -99,6 +101,7 @@ export function computeMulti(r: MultiRequest, onProgress?: (done: number, total:
       ...(res.va80 ? { va80: { confirmed: res.va80.confirmed, hits: res.trades.filter((t) => t.exitReason === 'target').length } } : {}),
       ...(res.straddle ? { straddle: res.straddle } : {}),
       ...(res.orb ? { orbAvgR: res.orb.avgR } : {}),
+      ...(res.grid ? { grid: { cycles: res.grid.cycles, stops: res.grid.stops, deepestLevel: res.grid.deepestLevel, openCycle: res.grid.openCycle } } : {}),
     })
     net.push({ symbol: c.symbol, res, oosTime: oosStart !== null ? c.candles[oosStart]?.time ?? null : null })
     onProgress?.(k + 1, total)

@@ -143,6 +143,8 @@ const id = {
       variant === 'h22'
         ? 'Angka tetap: long dari open bar 22:00 UTC sampai close bar 23:30 UTC (= 24:00), tiap hari, tanpa short; 1x, 5 + 2 bps per sisi, funding jika jatuh di dalam trade.'
         : 'Angka tetap: tanda bar 00:00–00:30 UTC (close vs open) → posisi searah di bar 23:30–24:00 UTC hari yang sama; bar pertama datar → tidak trade; 1x, 5 + 2 bps per sisi, funding jika jatuh di dalam trade.',
+    gridRules: (stopLoss: boolean): string =>
+      `Angka tetap, bar 30m, hanya long: 5 level beli berukuran 1, 2, 4, 8, 16 unit (unit = ekuitas awal siklus / 31, grid penuh = 1x, tanpa leverage). Level 1 market buy di open bar setelah siklus sebelumnya selesai (P1 = open itu); level i di P1 × 0,98^(i−1), terisi saat low menyentuh atau di open jika bar dibuka di bawahnya. Take profit: jual semua di BE × 1,01 (BE = rata-rata harga beli tertimbang ukuran; di open jika gap di atasnya). ${stopLoss ? 'Varian A: setelah level 5 terisi, stop di P5 × 0,98 (di open jika gap); stop dan take profit di bar yang sama → stop.' : 'Varian B: tanpa stop, tahan sampai take profit.'} Biaya 5 bps + slippage 2 bps per fill, funding atas notional posisi. Dalam satu bar: open dulu, lalu harga dianggap turun (isi level, cek stop) baru naik (take profit); jika ada level yang terisi di tengah bar, take profit di bar itu baru dihitung bila close mencapai target.`,
     orbRules: (session: string) =>
       `Angka tetap: sesi ${session === 'ny' ? '09:30–16:00 America/New_York (ikut DST), Senin–Jumat' : '00:00–24:00 UTC, tiap hari'}; candle 5m pertama naik → long, turun → short, sama → tidak trade; masuk di open candle kedua; stop di low/high candle pertama; target = masuk ± 10 × risiko; keluar di close candle terakhir sesi; stop dan target di candle yang sama → stop; open melewati stop → lewati.`,
     pairsRules:
@@ -273,6 +275,8 @@ const id = {
       `Model ini mengatur ukuran posisinya sendiri (target volatilitas ${vol}% per tahun, tanpa leverage, hanya beli), jadi leverage, stop loss, dan short tidak dipakai.`,
     modelNoteIntraday:
       'Model ini menentukan jam masuk, jam keluar, dan ukurannya sendiri (1x, maksimal 1 trade per hari) dengan biaya tetap 5 bps + slippage 2 bps per sisi dan funding jika jatuh di dalam trade; fee/slippage, leverage, stop loss, dan toggle funding global tidak berlaku. Hanya timeframe 30 menit.',
+    modelNoteGrid:
+      'Model ini menentukan entry, ukuran (grid penuh = 1x ekuitas awal siklus), take profit, dan stop sendiri dengan biaya tetap 5 bps + slippage 2 bps per fill dan funding atas notional posisi; fee/slippage, leverage, stop loss, dan toggle funding global tidak berlaku. Hanya timeframe 30 menit. Riset backtest saja: tidak tersambung ke akun dan tidak memasang order.',
     modelNoteOrb:
       'Model ini menentukan entry, stop, target, dan ukurannya sendiri (1x, long dan short, maksimal 1 trade per sesi) dengan biaya tetap 5 bps + slippage 2 bps per sisi dan funding jika jatuh di dalam trade; fee/slippage, leverage, stop loss, dan toggle funding global tidak berlaku. Hanya timeframe 5 menit.',
     modelNotePairs:
@@ -553,6 +557,16 @@ const id = {
     avgTrade: 'Rata-rata return bersih / trade',
     avgR: 'Rata-rata R',
     tfNote: (tf: string) => `Timeframe dan periode mengikuti data yang dimuat (${tf}). Data timeframe besar untuk filter MTF dibentuk ulang dari candle yang dimuat.`,
+  },
+  grid: {
+    title: 'Statistik grid martingale',
+    cycles: 'Siklus selesai',
+    targets: 'Kena take profit',
+    stops: 'Siklus kena stop',
+    deepest: 'Level terdalam',
+    perLevel: 'Siklus per level terdalam',
+    maxExposure: 'Eksposur maksimum',
+    note: 'Eksposur = notional beli / ekuitas awal siklus (100% = grid penuh, tanpa leverage). "+ 1" = siklus yang masih terbuka di akhir data, ditutup di close terakhir dan tidak dihitung sebagai siklus selesai.',
   },
   orb: {
     title: 'Statistik ORB',
@@ -848,6 +862,8 @@ const en: Messages = {
       variant === 'h22'
         ? 'Fixed numbers: long from the open of the 22:00 UTC bar to the close of the 23:30 UTC bar (= 24:00), every day, no shorts; 1x, 5 + 2 bps per side, funding when a settlement falls inside the trade.'
         : 'Fixed numbers: the sign of the 00:00–00:30 UTC bar (close vs open) → same-direction position in the 23:30–24:00 UTC bar of the same day; flat first bar → no trade; 1x, 5 + 2 bps per side, funding when a settlement falls inside the trade.',
+    gridRules: (stopLoss) =>
+      `Fixed numbers, 30m bars, long only: 5 buy levels sized 1, 2, 4, 8, 16 units (unit = cycle-start equity / 31, full grid = 1x, no leverage). Level 1 is a market buy at the open of the bar after the previous cycle ended (P1 = that open); level i at P1 × 0.98^(i−1), filled when the low touches it or at the open if the bar opens below it. Take profit: sell everything at BE × 1.01 (BE = size-weighted average buy price; at the open on a gap above). ${stopLoss ? 'Variant A: once level 5 is filled, stop at P5 × 0.98 (at the open on a gap); stop and take profit in the same bar → stop.' : 'Variant B: no stop, hold until the take profit.'} 5 bps fee + 2 bps slippage per fill, funding on the position notional. Inside a bar: the open first, then price is assumed to go down (fill levels, check the stop) before up (take profit); when a level filled inside the bar, the take profit in that bar needs the close to reach it.`,
     orbRules: (session) =>
       `Fixed numbers: session ${session === 'ny' ? '09:30–16:00 America/New_York (follows DST), Monday–Friday' : '00:00–24:00 UTC, every day'}; first 5m candle up → long, down → short, flat → no trade; entry at the second candle’s open; stop at the first candle’s low/high; target = entry ± 10 × risk; exit at the session’s last close; stop and target in the same candle → stop; open beyond the stop → skip.`,
     pairsRules:
@@ -978,6 +994,8 @@ const en: Messages = {
       `This model sizes its own position (target volatility ${vol}% per year, no leverage, long only), so leverage, stop loss and shorts do not apply.`,
     modelNoteIntraday:
       'This model sets its own entry time, exit time and size (1x, at most one trade a day) with a fixed 5 bps fee + 2 bps slippage per side and funding when a settlement falls inside the trade; global fee/slippage, leverage, stop loss and the funding switch do not apply. 30-minute timeframe only.',
+    modelNoteGrid:
+      'This model sets its own entries, size (full grid = 1x the cycle-start equity), take profit and stop, with fixed costs of 5 bps fee + 2 bps slippage per fill and funding on the position notional; fee/slippage, leverage, stop loss and the global funding toggle do not apply. 30-minute timeframe only. Backtest research only: not connected to any account and places no orders.',
     modelNoteOrb:
       'This model sets its own entry, stop, target and size (1x, long and short, at most one trade per session) with a fixed 5 bps fee + 2 bps slippage per side and funding when a settlement falls inside the trade; global fee/slippage, leverage, stop loss and the funding switch do not apply. 5-minute timeframe only.',
     modelNotePairs:
@@ -1258,6 +1276,16 @@ const en: Messages = {
     avgTrade: 'Average net return / trade',
     avgR: 'Average R',
     tfNote: (tf) => `Timeframe and period follow the loaded data (${tf}). Higher-timeframe data for MTF filters is rebuilt from the loaded candles.`,
+  },
+  grid: {
+    title: 'Grid martingale statistics',
+    cycles: 'Finished cycles',
+    targets: 'Take profits',
+    stops: 'Cycles stopped out',
+    deepest: 'Deepest level',
+    perLevel: 'Cycles by deepest level',
+    maxExposure: 'Peak exposure',
+    note: 'Exposure = bought notional / cycle-start equity (100% = full grid, no leverage). "+ 1" = a cycle still open at the end of the data, closed at the last close and not counted as finished.',
   },
   orb: {
     title: 'ORB statistics',

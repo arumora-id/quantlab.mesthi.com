@@ -9,6 +9,7 @@ import type { StraddleParams } from './straddle'
 import type { PairsParams } from './pairs'
 import type { OrbParams } from './orb'
 import type { IntradayParams } from './intraday'
+import type { GridMartingaleParams } from './gridMartingale'
 import type { VolTargetParams } from './volTarget'
 import type { Va80Params } from './va80'
 import type { WKMeansParams } from './wassersteinKMeans'
@@ -55,6 +56,7 @@ export type SetupModel =
   | { kind: 'pairs'; symbolB: string; daily: PairsParams; hourly: PairsParams }
   | ({ kind: 'orb' } & OrbParams)
   | ({ kind: 'intraday' } & IntradayParams)
+  | ({ kind: 'gridMartingale' } & GridMartingaleParams)
 
 export interface Setup {
   name: string
@@ -194,4 +196,4 @@ export const needsSpot = (s: Setup) => s.model?.kind === 'fundingCarry' || s.mod
 
 /** Intraday presets that Multi-coin runs on a fixed list of large coins by default. */
 export const INTRADAY_COINS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT']
-export const isIntradayPreset = (s: Setup) => s.model?.kind === 'orb' || s.model?.kind === 'intraday'
+export const isIntradayPreset = (s: Setup) => s.model?.kind === 'orb' || s.model?.kind === 'intraday' || s.model?.kind === 'gridMartingale'

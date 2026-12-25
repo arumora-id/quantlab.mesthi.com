@@ -14,5 +14,6 @@ export function modelNote(t: Messages, model: SetupModel) {
   if (model.kind === 'pairs') return t.simple.modelNotePairs
   if (model.kind === 'orb') return t.simple.modelNoteOrb
   if (model.kind === 'intraday') return t.simple.modelNoteIntraday
+  if (model.kind === 'gridMartingale') return t.simple.modelNoteGrid
   return t.simple.modelNote(model.targetVol)
 }

@@ -6,6 +6,7 @@ import { VOL_TARGET_FIXED } from './volTarget'
 import { PAIRS_1D, PAIRS_1H } from './pairs'
 import { VA80_FIXED } from './va80'
 import { WKMEANS_FIXED } from './wassersteinKMeans'
+import { GRID_FIXED } from './gridMartingale'
 
 const close: Operand = { kind: 'price', field: 'close' }
 const num = (value: number): Operand => ({ kind: 'number', value })
@@ -480,4 +481,21 @@ export const PRESETS: Setup[] = [
     entryShort: none(),
     exitShort: none(),
   },
+  ...([true, false] as const).map(
+    (stopLoss): Setup => ({
+      // Long grid martingale: 5 buys of 1, 2, 4, 8, 16 units every 2% down (full grid = 1x), take profit at
+      // size-weighted BE + 1%; variant A stops 2% below level 5, variant B holds to the take profit. See gridMartingale.ts.
+      name: `Grid martingale 5 level (long) · ${stopLoss ? 'A dengan stop loss' : 'B tanpa stop loss'}`,
+      research: true,
+      preferredInterval: '30m',
+      strictInterval: true,
+      preferredDays: 730,
+      model: { kind: 'gridMartingale', stopLoss, ...GRID_FIXED },
+      indicators: [],
+      entryLong: none(),
+      exitLong: none(),
+      entryShort: none(),
+      exitShort: none(),
+    }),
+  ),
 ]
