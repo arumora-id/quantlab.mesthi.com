@@ -12,6 +12,7 @@ import { usePairLeg } from '../components/usePairLeg'
 import { PairLegPanel } from '../components/PairLegPanel'
 import { PairsStats } from '../components/PairsStats'
 import { OrbStats } from '../components/OrbStats'
+import { GridStats } from '../components/GridStats'
 import { StraddleStats } from '../components/StraddleStats'
 import { VolTargetStats } from '../components/VolTargetStats'
 import { dvolCurrency } from '../lib/backtest/deribit'
@@ -364,6 +365,7 @@ export default function Workspace() {
               {shown.setup.model?.kind === 'volTarget' && <VolTargetStats r={computed.result} />}
               {computed.result.pairs && <PairsStats r={computed.result} />}
               {computed.result.orb && <OrbStats r={computed.result} />}
+              {computed.result.grid && <GridStats r={computed.result} />}
               <RobustnessPanel
                 report={computed.robustness}
                 trials={trials}

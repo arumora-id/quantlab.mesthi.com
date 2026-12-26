@@ -653,6 +653,9 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
                     {rows.some((r) => r.orbAvgR !== undefined) && <th scope="col">{m.avgR}</th>}
                     <th scope="col">{t.metrics.funding}</th>
                     {rows.some((r) => r.va80) && <th scope="col">{t.va80.hitShort}</th>}
+                    {rows.some((r) => r.grid) && <th scope="col">{t.grid.cycles}</th>}
+                    {rows.some((r) => r.grid) && <th scope="col">{t.grid.stops}</th>}
+                    {rows.some((r) => r.grid) && <th scope="col">{t.grid.deepest}</th>}
                     <th scope="col">{m.bars}</th>
                   </tr>
                 </thead>
@@ -682,6 +685,9 @@ export function MultiCoinPanel({ setup, presets, saved, interval, bars, currentS
                       {rows.some((x) => x.va80) && (
                         <td className="num">{r.va80 ? `${r.va80.hits} / ${r.va80.confirmed}${r.va80.confirmed ? ` (${plainPct(r.va80.hits / r.va80.confirmed, 0)})` : ''}` : '—'}</td>
                       )}
+                      {rows.some((x) => x.grid) && <td className="num">{r.grid ? `${r.grid.cycles}${r.grid.openCycle ? ' + 1' : ''}` : '—'}</td>}
+                      {rows.some((x) => x.grid) && <td className={`num ${r.grid?.stops ? 'down' : ''}`}>{r.grid ? String(r.grid.stops) : '—'}</td>}
+                      {rows.some((x) => x.grid) && <td className="num">{r.grid && r.grid.deepestLevel ? `${r.grid.deepestLevel} / 5` : '—'}</td>}
                       <td className="num">{r.bars}</td>
                     </tr>
                   ))}
