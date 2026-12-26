@@ -11,7 +11,6 @@ export function GridStats({ r }: { r: BacktestResult }) {
     [t.grid.targets, String(s.targets)],
     [t.grid.stops, String(s.stops), s.stops > 0 ? 'down' : ''],
     [t.grid.deepest, s.deepestLevel ? `${s.deepestLevel} / ${s.levelCounts.length}` : '—'],
-    [t.grid.perLevel, s.levelCounts.map((n, k) => `L${k + 1}: ${n}`).join(' · ')],
     [t.grid.maxExposure, `${plainPct(s.maxExposure, 1)}`],
   ]
   return (
@@ -27,6 +26,9 @@ export function GridStats({ r }: { r: BacktestResult }) {
           </div>
         ))}
       </div>
+      <small className="muted">
+        {t.grid.perLevel}: {s.levelCounts.map((n, k) => `L${k + 1} ${n}`).join(' · ')}
+      </small>
       <small className="muted">{t.grid.note}</small>
     </section>
   )

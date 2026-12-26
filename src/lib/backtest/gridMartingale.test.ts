@@ -217,11 +217,12 @@ describe('grid martingale presets', () => {
     includeFunding: true,
   }
 
-  it('has variant A with a stop and variant B without, both loading 35 040 bars of 30m', () => {
+  it('has variant A with a stop and variant B without, both loading at least 35 040 closed 30m bars', () => {
     expect(presets.map((s) => s.model?.kind === 'gridMartingale' && s.model.stopLoss)).toEqual([true, false])
     for (const s of presets) {
       expect(s.research).toBe(true)
-      expect(requiredData(s)).toEqual({ interval: '30m', bars: 35_040, days: 730 })
+      expect(requiredData(s)).toEqual({ interval: '30m', bars: 35_088, days: 731 })
+      expect(requiredData(s)!.bars - 1).toBeGreaterThanOrEqual(35_040)
       expect(isIntradayPreset(s)).toBe(true)
     }
     expect(INTRADAY_COINS).toEqual(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT'])

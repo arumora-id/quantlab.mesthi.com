@@ -489,7 +489,8 @@ export const PRESETS: Setup[] = [
       research: true,
       preferredInterval: '30m',
       strictInterval: true,
-      preferredDays: 730,
+      // one day more than 2 years: the unfinished last candle is dropped and at least 35 040 bars must remain
+      preferredDays: 731,
       model: { kind: 'gridMartingale', stopLoss, ...GRID_FIXED },
       indicators: [],
       entryLong: none(),

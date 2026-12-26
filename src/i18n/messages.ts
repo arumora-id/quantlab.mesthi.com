@@ -391,6 +391,14 @@ const id = {
         tag: 'Breakout pembukaan',
         desc: 'Ikuti arah candle 5 menit pertama hari UTC (00:00). Stop di ujung lain candle itu, target 10 kali risiko, tutup di akhir hari UTC. Long dan short, tiap hari.',
       },
+      'Grid martingale 5 level (long) · A dengan stop loss': {
+        tag: 'Grid martingale',
+        desc: 'Beli sedikit dulu, lalu beli dua kali lipat setiap harga turun 2%, sampai 5 kali (total modal terpakai penuh, tanpa leverage). Jual semua saat harga naik 1% di atas harga rata-rata beli. Kalau turun 2% lagi setelah beli ke-5, rugi dipotong (stop loss). Hanya beli, candle 30 menit.',
+      },
+      'Grid martingale 5 level (long) · B tanpa stop loss': {
+        tag: 'Grid martingale',
+        desc: 'Sama seperti varian A: beli dua kali lipat setiap harga turun 2%, sampai 5 kali, dan jual semua saat naik 1% di atas harga rata-rata beli. Bedanya, tidak ada stop loss: posisi ditahan sampai untung, berapa pun dalamnya turun. Hanya beli, candle 30 menit.',
+      },
       'Pairs trading kointegrasi (Gatev et al. 2006; Fil & Kristoufek 2020)': {
         tag: 'Dua koin',
         desc: 'Cari dua koin yang harganya bergerak bersama. Saat selisihnya melebar jauh dari biasanya, beli yang murah dan short yang mahal, lalu keluar saat selisih kembali normal. Hanya kalau uji statistik (kointegrasi) lolos. Pilih koin kedua di panel "Koin B".',
@@ -1109,6 +1117,14 @@ const en: Messages = {
       'ORB 5 menit (Zarattini & Aziz 2023) · sesi UTC': {
         tag: 'Opening breakout',
         desc: 'Follows the direction of the first 5-minute candle of the UTC day (00:00). Stop at that candle’s other end, target 10 times the risk, flat at the end of the UTC day. Long and short, every day.',
+      },
+      'Grid martingale 5 level (long) · A dengan stop loss': {
+        tag: 'Grid martingale',
+        desc: 'Buys a little first, then doubles the buy every 2% the price falls, up to 5 buys (the whole capital in use, no leverage). Sells everything when the price is 1% above the average buy price. If it falls another 2% after the 5th buy, the loss is cut (stop loss). Long only, 30-minute candles.',
+      },
+      'Grid martingale 5 level (long) · B tanpa stop loss': {
+        tag: 'Grid martingale',
+        desc: 'Same as variant A: doubles the buy every 2% the price falls, up to 5 buys, and sells everything 1% above the average buy price. The difference: no stop loss, so the position is held until it is in profit, however far the price falls. Long only, 30-minute candles.',
       },
       'Pairs trading kointegrasi (Gatev et al. 2006; Fil & Kristoufek 2020)': {
         tag: 'Two coins',
