@@ -484,7 +484,7 @@ export const PRESETS: Setup[] = [
   ...([true, false] as const).map(
     (stopLoss): Setup => ({
       // Long grid martingale: 5 buys of 1, 2, 4, 8, 16 units every 2% down (full grid = 1x), take profit at
-      // size-weighted BE + 1%; variant A stops 2% below level 5, variant B holds to the take profit. See gridMartingale.ts.
+      // BE (average buy price per coin) + 1%; variant A stops 2% below level 5, variant B holds to the take profit. See gridMartingale.ts.
       name: `Grid martingale 5 level (long) · ${stopLoss ? 'A dengan stop loss' : 'B tanpa stop loss'}`,
       research: true,
       preferredInterval: '30m',

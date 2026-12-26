@@ -12,8 +12,8 @@ import type { BacktestResult, Candle, EquityPoint, Trade } from './types'
  *   first tested bar). P1 = that open (before slippage).
  * - Level i (2..5): buy limit at P1 × (1 − 2%)^(i−1); filled at that price when the bar's low reaches
  *   it, or at the open when the bar opens below it.
- * - Take profit: sell everything at BE × 1.01, BE = Σ size × fill price / Σ size (size-weighted, as
- *   specified, not coin-weighted); at the open when the bar opens above it.
+ * - Take profit: sell everything at BE × 1.01, BE = average buy price per coin = Σ notional / Σ coins
+ *   (Σ N_i / Σ (N_i / fill_i), fees excluded: the true break-even); at the open when the bar opens above it.
  * - Variant A only: after level 5 is filled, stop at P5 × 0.98 (P5 = the level-5 limit price), at the
  *   open on a gap; stop and take profit in the same bar → the stop.
  * - Costs: 5 bps fee + 2 bps adverse slippage on every fill; funding on the position's notional at
@@ -61,8 +61,6 @@ interface Cycle {
   filled: number
   qty: number
   notional: number
-  sizeSum: number
-  sizePriceSum: number
   funding: number
 }
 
@@ -100,7 +98,7 @@ export function runGridMartingaleBacktest(
 
   const limitPrice = (q: Cycle, k: number) => q.p1 * step ** k
   const stopPrice = (q: Cycle) => limitPrice(q, p.levels - 1) * (1 - p.stopPct / 100)
-  const takeProfitPrice = (q: Cycle) => (q.sizePriceSum / q.sizeSum) * (1 + p.takeProfitPct / 100)
+  const takeProfitPrice = (q: Cycle) => (q.notional / q.qty) * (1 + p.takeProfitPct / 100)
   const stopArmed = (q: Cycle) => p.stopLoss && q.filled === p.levels
 
   const buy = (q: Cycle, k: number, ref: number) => {
@@ -109,8 +107,6 @@ export function runGridMartingaleBacktest(
     cash -= notional * (1 + fee)
     q.qty += notional / fill
     q.notional += notional
-    q.sizeSum += sizes[k]
-    q.sizePriceSum += sizes[k] * fill
     q.filled = k + 1
     stats.maxExposure = Math.max(stats.maxExposure, q.notional / q.eq)
   }
@@ -154,7 +150,7 @@ export function runGridMartingaleBacktest(
     let held = false
 
     if (!cyc && active && i >= nextStart && cash > 0) {
-      cyc = { start: i, eq: cash, unit: cash / totalSize, p1: bar.open, filled: 0, qty: 0, notional: 0, sizeSum: 0, sizePriceSum: 0, funding: 0 }
+      cyc = { start: i, eq: cash, unit: cash / totalSize, p1: bar.open, filled: 0, qty: 0, notional: 0, funding: 0 }
       buy(cyc, 0, bar.open)
     } else if (cyc) {
       const q: Cycle = cyc

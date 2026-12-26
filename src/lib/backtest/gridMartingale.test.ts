@@ -21,6 +21,9 @@ const bars = (rows: [number, number, number, number][]): Candle[] =>
 
 const limit = (k: number, p1 = 100) => p1 * 0.98 ** k
 const stopOf = (p1 = 100) => limit(4, p1) * 0.98
+/** Average buy price per coin: Σ notional / Σ (notional / price). */
+const breakEven = (fills: [number, number][]) => fills.reduce((a, [s]) => a + s, 0) / fills.reduce((a, [s, price]) => a + s / price, 0)
+const fullGrid = (): [number, number][] => [1, 2, 4, 8, 16].map((s, k) => [s, limit(k)])
 
 /** Down 2 levels, then a recovery bar. */
 const dipAndRecover = () =>
@@ -43,13 +46,15 @@ const crashThenRecover = () =>
   ])
 
 describe('grid martingale: take profit after a dip', () => {
-  it('fills levels 2 and 3 on the way down and sells everything at size-weighted BE × 1.01', () => {
+  it('fills levels 2 and 3 on the way down and sells everything at BE (average price per coin) × 1.01', () => {
     const r = runGridMartingaleBacktest(dipAndRecover(), A, CAPITAL, 0, undefined, true)
-    const be = (1 * limit(0) + 2 * limit(1) + 4 * limit(2)) / 7
+    const be = breakEven([[1, limit(0)], [2, limit(1)], [4, limit(2)]])
     const qty = UNIT * (1 / limit(0) + 2 / limit(1) + 4 / limit(2))
     expect(r.trades[0]).toMatchObject({ exitReason: 'target', exitTime: T0 + 3 * M30, bars: 4 })
     expect(r.trades[0].exitPrice).toBeCloseTo(be * 1.01, 9)
     expect(r.trades[0].pnl).toBeCloseTo(qty * be * 1.01 - 7 * UNIT, 6)
+    expect(qty * be).toBeCloseTo(7 * UNIT, 6)
+    expect(r.trades[0].returnPct).toBeCloseTo((7 * UNIT * 0.01) / CAPITAL, 9)
     expect(r.trades[0].pnl).toBeGreaterThan(0)
     expect(r.grid.levelCounts[2]).toBe(1)
     expect(r.grid).toMatchObject({ targets: 1, stops: 0 })
@@ -68,7 +73,7 @@ describe('grid martingale: take profit after a dip', () => {
       [96, 97, 96, 96.5],
     ])
     const r = runGridMartingaleBacktest(c, A, CAPITAL, 0, undefined, true)
-    const be = (100 + 2 * 95 + 4 * 95) / 7
+    const be = breakEven([[1, 100], [2, 95], [4, 95]])
     expect(r.trades[0].exitReason).toBe('target')
     expect(r.trades[0].exitPrice).toBeCloseTo(be * 1.01, 9)
   })
@@ -95,7 +100,7 @@ describe('grid martingale: crash', () => {
 
   it('variant B has no stop and holds until the take profit', () => {
     const r = runGridMartingaleBacktest(crashThenRecover(), B, CAPITAL, 0, undefined, true)
-    const be = [1, 2, 4, 8, 16].reduce((a, s, k) => a + s * limit(k), 0) / 31
+    const be = breakEven(fullGrid())
     expect(r.grid.stops).toBe(0)
     expect(r.trades[0]).toMatchObject({ exitReason: 'target', exitTime: T0 + 3 * M30 })
     expect(r.trades[0].exitPrice).toBeCloseTo(be * 1.01, 9)
@@ -118,7 +123,7 @@ describe('grid martingale: crash', () => {
       [100, 100, 92.2, 92.5],
       [92.5, 96, 90, 95],
     ])
-    const tp = ([1, 2, 4, 8, 16].reduce((a, s, k) => a + s * limit(k), 0) / 31) * 1.01
+    const tp = breakEven(fullGrid()) * 1.01
     expect(c[2].high).toBeGreaterThan(tp)
     expect(c[2].low).toBeLessThan(stopOf())
     const a = runGridMartingaleBacktest(c, A, CAPITAL, 0, undefined, true)
